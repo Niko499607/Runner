@@ -25,7 +25,8 @@
     boost: { y0: 0,  y1: -1,  dep: 2.5, w: 0.9 }     // speed strip (helps, but you get faster)
   };
   const SPECIAL = { pit: 1, slider: 1, gate: 1, ramp: 1, boost: 1 };
-  const gateOn = o => ((S.t / 1.8 + o.ph) % 1) < 0.55;
+  const gateOn = o => !o.open;                                  // deterministic: exactly one lane per gate row is open
+  const gateLock = () => Math.max(15, (S.vel || 20) * 1.6);          // the gate shows which lane is open this far ahead
 
   /* ---------------- realms (placeholder themes) ---------------- */
   const REALMS = [
@@ -399,6 +400,18 @@
     gen.lastFree = f; return lanes;
   }
   const heat = () => S.kind === 'endless' ? clamp((S.dist - 2000) / 8000, 0, 1) : 0;      // endless gets denser after 2 km
+  // what one jump looks like at distance z: airtime, length (so coins can sit exactly on the arc the player flies)
+  function jumpModel(z) {
+    const moon = REALMS[realmAt(z)].moon ? 1 : 0, slope = sm(TR.sigma, z);
+    const v = baseSpeed(z) * 0.9 * clamp(1 - CFG.hillSpeedK * slope, 0.75, 1.3) * (1 - 0.22 * moon);
+    const vy0 = CFG.jumpV * (1 - 0.2 * moon), g = CFG.gravity * (1 - 0.5 * moon), T = 2 * vy0 / g;
+    return { v, vy0, g, T, D: v * T };
+  }
+  // coins following the jump curve, centred on dz
+  function arcCoins(coins, lane, centre, m, span = 0.8) {
+    const n = clamp(Math.round(m.D * span / 1.5), 5, 9);
+    for (let i = 0; i < n; i++) { const f = 0.5 + (i / (n - 1) - 0.5) * span, t = f * m.T; coins.push({ dz: centre - m.D / 2 + m.D * f, lane, y: 0.55 + m.vy0 * t - m.g * t * t / 2 }); }
+  }
   function makePattern(kind, diff, speed, gen) {
     const rows = [], coins = [];
     const gap = () => rnd(0.8, 1.1) * Math.max(8, speed * 0.95) * (1 + 0.4 * (1 - diff));        // more room to react early on
@@ -416,32 +429,36 @@
       case 'wallPair': { const lanes = ['wall', 'wall', 'wall']; lanes[rint(3)] = 0; fixRow(lanes, gen); rows.push({ dz: 0, lanes }); break; }
       case 'lowRow': {
         rows.push({ dz: 0, lanes: fixRow(['low', 'low', 'low'], gen) });
-        const l = rint(3); for (let i = -3; i <= 3; i++) coins.push({ dz: i * 1.9 + 0.5, lane: l, y: 0.6 + 0.9 * (1 - Math.abs(i) / 3) });
+        const l = rint(3); arcCoins(coins, l, OB.low.dep / 2, jumpModel(gen.z));
         break;
       }
       case 'barRow': rows.push({ dz: 0, lanes: fixRow(['bar', 'bar', 'bar'], gen) }); break;
       case 'pitRow': {
         const free = rint(3), lanes = ['pit', 'pit', 'pit']; if (RG() < 0.6) lanes[free] = 0; rows.push({ dz: 0, lanes: fixRow(lanes, gen) });
-        for (let l = 0; l < 3; l++) if (lanes[l] === 'pit' && RG() < 0.8) for (let i = 0; i < 6; i++) coins.push({ dz: -3.4 + i * 0.7, lane: l, y: 0.95 + 0.6 * Math.sin(i / 5 * Math.PI) });
+        const jm = jumpModel(gen.z); for (let l = 0; l < 3; l++) if (lanes[l] === 'pit' && RG() < 0.8) arcCoins(coins, l, OB.pit.dep / 2, jm);
         break;
       }
       case 'rampRun': {
         const l = rint(3), lanes = [0, 0, 0]; lanes[l] = 'ramp'; rows.push({ dz: 0, lanes });
-        const D = Math.max(10, speed * 0.8 - 6);
-        for (let i = 0; i < 8; i++) { const t = i / 7; coins.push({ dz: -1 + D * t, lane: l, y: 0.5 + 12 * t * (1 - t) }); }
+        const jm = jumpModel(gen.z), vy = 14 * (1 - 0.3 * (jm.g < CFG.gravity ? 1 : 0)), T = 2 * vy / jm.g;
+        for (let i = 0; i < 8; i++) { const f = 0.08 + 0.84 * i / 7, t = f * T; coins.push({ dz: -0.35 + jm.v * t, lane: l, y: 0.5 + vy * t - jm.g * t * t / 2 }); }
         break;
       }
       case 'boostRow': {
         const l = rint(3), lanes = [0, 0, 0]; lanes[l] = 'boost'; rows.push({ dz: 0, lanes });
-        for (let i = 0; i < 8; i++) coins.push({ dz: 3 + i * 2.4, lane: l, y: 0.6 });
+        for (let i = 0; i < 8; i++) coins.push({ dz: 7 + i * 2.4, lane: l, y: 0.6 });
         break;
       }
-      case 'gateRow': rows.push({ dz: 0, lanes: ['gate', 'gate', 'gate'] }); break;
+      case 'gateRow': {
+        const cand = []; for (let l = 0; l < 3; l++) if (gen.lastFree.some(a => Math.abs(a - l) <= 1)) cand.push(l);
+        const open = cand[rint(cand.length)]; gen.lastFree = [open];
+        rows.push({ dz: 0, lanes: ['gate', 'gate', 'gate'], open }); break;
+      }
       case 'slider': rows.push({ dz: 0, lanes: [0, 'slider', 0] }); break;
-      case 'coinLine': { const l = rint(3), n = 5 + rint(6); for (let i = 0; i < n; i++) coins.push({ dz: i * 2.2, lane: l, y: 0.6 }); break; }
+      case 'coinLine': { const l = rint(3), n = 5 + rint(6); for (let i = 0; i < n; i++) coins.push({ dz: 4 + i * 2.2, lane: l, y: 0.6 }); break; }
       case 'coinArc': {
         const l = rint(3), lanes = [0, 0, 0]; lanes[l] = 'low'; fixRow(lanes, gen); rows.push({ dz: 0, lanes });
-        for (let i = -3; i <= 3; i++) coins.push({ dz: i * 1.9 + 0.4, lane: l, y: 0.55 + 0.95 * (1 - Math.abs(i) / 3) });
+        arcCoins(coins, l, OB.low.dep / 2, jumpModel(gen.z));
         break;
       }
     }
@@ -455,17 +472,17 @@
       const wts = Object.assign({}, REALMS[realmAt(S.nextSpawn)].w);
       if (S.kind === 'endless') { const zz = S.nextSpawn; if (zz > 150) wts.rampRun = 1.3; if (zz > 250) wts.pitRow = 1.6; if (zz > 400) wts.boostRow = 0.9; if (zz > 700) wts.gateRow = 1.2; if (zz > 1000) wts.slider = 1.1; }
       const kind = S.nextSpawn < (S.kind === 'level' ? 60 : 130) ? 'coinLine' : pick(wts);
-      const p = makePattern(kind, diffAt(S.nextSpawn), sp, S.gen);
+      S.gen.z = S.nextSpawn; const p = makePattern(kind, diffAt(S.nextSpawn), sp, S.gen);
       let z = S.nextSpawn, last = z;
       for (const row of p.rows) {
         z += row.dz; last = Math.max(last, z);
         if (z > lim) continue;
         for (let l = 0; l < 3; l++) { const t = row.lanes[l]; if (!t) continue; const ob = { z, lane: l, x: LANES[l], type: t };
-          if (t === 'slider') { ob.cx = 0; ob.amp = 1.0; ob.sp = 1.5; ob.ph = Math.random() * 6.28; ob.x = ob.cx + ob.amp * Math.sin(ob.ph); } else if (t === 'gate') ob.ph = l / 3;
+          if (t === 'slider') { ob.cx = 0; ob.amp = 1.0; ob.sp = 1.5; ob.ph = Math.random() * 6.28; ob.x = ob.cx + ob.amp * Math.sin(ob.ph); } else if (t === 'gate') { ob.ph = l / 3; ob.open = row.open === l; }
           S.obs.push(ob); }
       }
       const base = S.nextSpawn; let maxCoin = base;
-      for (const c of p.coins) { const cz = base + 4 + c.dz; maxCoin = Math.max(maxCoin, cz); if (cz > lim) continue; S.gold.push({ z: cz, x: LANES[c.lane], y: c.y, got: false }); S.coinTotal++; }
+      for (const c of p.coins) { const cz = base + c.dz; maxCoin = Math.max(maxCoin, cz); if (cz > lim) continue; S.gold.push({ z: cz, x: LANES[c.lane], y: c.y, got: false }); S.coinTotal++; }
       S.nextSpawn = Math.max(last, maxCoin) + OB.wall.dep + Math.max(9, sp * 0.95) * (1 + 0.3 * (1 - diffAt(S.nextSpawn))) + rnd(0, 7);
     }
     spawnExtras();
@@ -1052,8 +1069,9 @@
     if (S.kind === 'level' && !(S.start && !S.start.done && S.start.aim)) { const adv = S.dist - S.prev; if (!S.veh) S.energy -= adv; else if (S.veh.type === 'wings') S.energy -= adv * 0.5; }
     S.acc += S.vel * dt; if (S.acc >= 1) { const n = Math.floor(S.acc); S.acc -= n; bump('dist', n); bump('dist_' + REALMS[realmAt(S.dist)].id, n); }
 
-    const tx = LANES[S.laneIdx]; S.px += (tx - S.px) * Math.min(1, dt * 14);
-    S.camX += (S.px * 0.55 - S.camX) * Math.min(1, dt * 6);
+    const tx = LANES[S.laneIdx];
+    { let rem = dt, pv = S.pvx || 0; while (rem > 0) { const h = Math.min(rem, 0.012); pv += (340 * (tx - S.px) - 35 * pv) * h; S.px += pv * h; rem -= h; } S.pvx = pv; S.bank = (S.bank || 0) + (clamp(-pv * 0.075, -0.32, 0.32) - (S.bank || 0)) * Math.min(1, dt * 12); }   // springy, never snaps
+    S.camX += (S.px * 0.55 - S.camX) * Math.min(1, dt * 4.2);
     if (S.py > 0 || S.vy > 0) { S.vy -= CFG.gravity * (1 - 0.5 * S.mg) * dt; S.py += S.vy * dt; if (S.py <= 0) { S.py = 0; S.vy = 0; S.squash = 1; } }
     S.squash = Math.max(0, S.squash - dt * 5);
     if (S.veh) {
@@ -1163,7 +1181,7 @@
   // lw > 0 strokes the shape in its own colour with round joins = softly rounded corners
   function poly(p, fill, lw) { ctx.fillStyle = fill; ctx.beginPath(); ctx.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]); ctx.closePath(); ctx.fill(); if (lw >= 1) { ctx.strokeStyle = fill; ctx.lineWidth = lw; ctx.lineJoin = 'round'; ctx.stroke(); } }
   // prism standing on the road between road-distances zn..zf
-  function box(x0, x1, y0, y1, zn, zf, col, rr = 0.06) {
+  function box(x0, x1, y0, y1, zn, zf, col, rr = 0.09) {
     let dn = dOf(zn), df = dOf(zf); dn = Math.max(dn, 0.8); if (df <= dn) return;
     const on = ox(zn), of = ox(zf), en = oe(zn), ef = oe(zf), lw = rr * 2 * K / ((dn + df) / 2);
     const nx = x => PX(x, dn, on), fx = x => PX(x, df, of), ny = y => PY(y, dn, en), fy = y => PY(y, df, ef);
@@ -1576,6 +1594,7 @@
     const d = dOf(c.z); if (d < 1.2 || d > CFG.playerD + CFG.viewFar) return;
     const s = K / d, gx = PX(c.x, d, ox(c.z)), gy = PY(c.y, d, oe(c.z)), r = 0.34 * s, ang = S.t * 3.4 + c.z * 0.7, cs = Math.cos(ang), sq = Math.max(0.16, Math.abs(cs)), th = 0.075 * s * (1 - sq * 0.55);
     ctx.globalAlpha = fogA(d);
+    { const gyy = PY(0, d, oe(c.z)), hh = clamp(1 - c.y * 0.28, 0.25, 1); ctx.fillStyle = `rgba(20,30,60,${(0.16 * hh).toFixed(3)})`; ctx.beginPath(); ctx.ellipse(gx, gyy, r * 0.95 * hh, r * 0.26 * hh, 0, 0, 7); ctx.fill(); }          // soft ground shadow
     const g = ctx.createRadialGradient(gx, gy, r * 0.5, gx, gy, r * 1.9); g.addColorStop(0, 'rgba(255,220,90,.28)'); g.addColorStop(1, 'rgba(255,220,90,0)'); ctx.fillStyle = g; ctx.fillRect(gx - r * 2, gy - r * 2, r * 4, r * 4);
     ctx.fillStyle = '#b87400'; ctx.beginPath(); ctx.ellipse(gx + (cs > 0 ? th : -th) * 0.5, gy + th * 0.4, r * sq, r, 0, 0, 7); ctx.fill();          // coin edge (thickness)
     const fg = ctx.createLinearGradient(gx - r * sq, gy - r, gx + r * sq, gy + r); fg.addColorStop(0, '#ffe27a'); fg.addColorStop(0.55, '#ffc21a'); fg.addColorStop(1, '#e89a00');
@@ -1687,9 +1706,16 @@
       for (let k = 0; k < 3; k++) { const f = (S.t * 1.6 + k / 3) % 1, za = zn + f * (t.dep - 0.8), xc = o.x; poly([...g3(x0 + 0.12, 0.02, za), ...g3(xc, 0.02, za + 0.55), ...g3(x1 - 0.12, 0.02, za), ...g3(x1 - 0.12, 0.02, za + 0.22), ...g3(xc, 0.02, za + 0.77), ...g3(x0 + 0.12, 0.02, za + 0.22)], `rgba(255,255,255,${(0.9 * Math.sin(f * Math.PI)).toFixed(2)})`); }
     } else if (o.type === 'gate') {
       const on = gateOn(o), nd = Math.max(dn, 0.8), on0 = ox(zn), en = oe(zn), fp = (x, y) => g3(x, y, zn), pole = [255, 80, 100];
+      const locked = o.z - S.dist < gateLock(), scan = ((S.t * 5 + o.lane * 1.7) % 2) < 1;
+      const pane = (col, a) => poly([...fp(x0 + 0.1, 0.05), ...fp(x1 - 0.1, 0.05), ...fp(x1 - 0.1, 2.0), ...fp(x0 + 0.1, 2.0)], css(col, 1, a));
       box(x0 - 0.02, x0 + 0.1, 0, 2.1, zn, zn + 0.3, C.wall); box(x1 - 0.1, x1 + 0.02, 0, 2.1, zn, zn + 0.3, C.wall); box(x0, x1, 2.0, 2.15, zn, zn + 0.3, C.wall);
-      if (on) { poly([...fp(x0 + 0.1, 0.05), ...fp(x1 - 0.1, 0.05), ...fp(x1 - 0.1, 2.0), ...fp(x0 + 0.1, 2.0)], 'rgba(255,60,90,.5)'); for (let k = 0; k < 5; k++) { const y = 0.25 + k * 0.38; poly([...fp(x0 + 0.1, y), ...fp(x1 - 0.1, y), ...fp(x1 - 0.1, y + 0.07), ...fp(x0 + 0.1, y + 0.07)], css(pole, 1.2, 0.95)); } }
-      else { poly([...fp(x0 + 0.1, 0.05), ...fp(x1 - 0.1, 0.05), ...fp(x1 - 0.1, 2.0), ...fp(x0 + 0.1, 2.0)], 'rgba(255,255,255,.07)'); poly([...fp(x0 + 0.1, 1.0), ...fp(x1 - 0.1, 1.0), ...fp(x1 - 0.1, 1.04), ...fp(x0 + 0.1, 1.04)], 'rgba(255,255,255,.25)'); }
+      const bars = (col, a) => { for (let k = 0; k < 5; k++) { const y = 0.25 + k * 0.38; poly([...fp(x0 + 0.1, y), ...fp(x1 - 0.1, y), ...fp(x1 - 0.1, y + 0.07), ...fp(x0 + 0.1, y + 0.07)], css(col, 1.2, a)); } };
+      if (!locked) { pane([255, 190, 60], scan ? 0.32 : 0.12); bars([255, 190, 60], scan ? 0.9 : 0.4); }       // scanning: not decided yet
+      else if (on) { pane(pole, 0.5); bars(pole, 0.95); }
+      else {                                                                                                   // open lane: green chevrons
+        const g = [80, 230, 140], pu = 0.55 + 0.35 * Math.sin(S.t * 8);
+        pane(g, 0.1 + 0.08 * pu); for (let k = 0; k < 3; k++) { const y = 0.5 + k * 0.45, m = (x0 + x1) / 2; poly([...fp(m - 0.3, y + 0.2), ...fp(m, y), ...fp(m + 0.3, y + 0.2), ...fp(m + 0.3, y + 0.32), ...fp(m, y + 0.12), ...fp(m - 0.3, y + 0.32)], css(g, 1.1, pu)); }
+      }
       void nd; void on0; void en;
     } else {
       quadY(-1.5, 1.5, 0, zn - 0.1, zf + 0.1, 'rgba(0,0,0,.22)');
@@ -2795,7 +2821,7 @@
         if (PY(0, d, oe(it.z)) > clip + 1) { ctx.save(); ctx.beginPath(); ctx.rect(-50, -50, W + 100, clip + 51); ctx.clip(); clipped = true; }
       }
       if (it.k === 'deco') { ctx.globalAlpha = fogA(it.d); drawDecor(it.kind, it.z, it.x, it.size, it.ph, C, it.ri); ctx.globalAlpha = 1; }
-      else if (it.k === 'obs') drawObstacle(it.o, C);
+      else if (it.k === 'obs') { ctx.globalAlpha = Math.min(1, fogA(it.d) * 1.6); drawObstacle(it.o, C); ctx.globalAlpha = 1; }
       else if (it.k === 'bgate') drawBGate(it.b);
       else if (it.k === 'coin') drawCoin(it.c);
       else if (it.k === 'pick') drawPick(it.p);
@@ -2803,13 +2829,17 @@
       else if (it.k === 'scloud') drawStormCloud(it.c);
       else if (it.k === 'fin') drawFinish(C);
       else if (it.k === 'launch') drawLauncher(S.start.type, S.start);
-      else { drawLaunchDevice(); drawPlayer(); drawAura(); }
+      else { drawLaunchDevice(); const bk = S.bank || 0, bx = PX(S.px, CFG.playerD, 0), by = PY(S.py, CFG.playerD, 0); ctx.save(); ctx.translate(bx, by); ctx.rotate(bk); ctx.translate(-bx, -by); drawPlayer(); ctx.restore(); drawAura(); }
       if (clipped) ctx.restore();
     }
     const veil = clamp((14 - (S.fogLen || 14)) / 14 * 0.55, 0, 0.4);                  // thick-fog levels get a veil over everything
     if (veil > 0.01) { ctx.fillStyle = css(C.skyBot, 1, veil); ctx.fillRect(-20, -20, W + 40, H + 40); }
     drawWeather(RM, C); drawFx(RM); drawBolt();
-    if (!vg || vgKey !== W + 'x' + H) { vgKey = W + 'x' + H; vg = ctx.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.35, W / 2, H * 0.55, Math.hypot(W, H) * 0.62); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.42)'); }
+    { const lg = ctx.createLinearGradient(0, 0, 0, H * 0.5); lg.addColorStop(0, 'rgba(255,248,235,.12)'); lg.addColorStop(1, 'rgba(255,248,235,0)'); ctx.fillStyle = lg; ctx.fillRect(-20, -20, W + 40, H * 0.5 + 20);        // soft sky light
+      if (S.mode === 'play' && !RM.space) { const sp = clamp((S.vel / (S.mul || 1) - 14) / 20, 0, 1) * (S.boostT > 0 || S.pw.dash > 0 ? 1.5 : 1); if (sp > 0.02) {      // speed streaks
+        ctx.lineCap = 'round'; for (let i = 0; i < 12; i++) { const a = hf(i * 3.3) * 6.283, ph = (S.t * (1.4 + hf(i) * 0.8) + hf(i * 7.7)) % 1, r0 = (0.25 + 0.75 * ph) * Math.hypot(W, H) * 0.55, r1 = r0 + (30 + 90 * ph) * sp, vx = cx, vy = horizon + (H - horizon) * 0.35;
+          ctx.strokeStyle = `rgba(255,255,255,${(0.16 * sp * Math.sin(ph * Math.PI)).toFixed(3)})`; ctx.lineWidth = 1 + 2 * ph; ctx.beginPath(); ctx.moveTo(vx + Math.cos(a) * r0, vy + Math.sin(a) * r0 * 0.8); ctx.lineTo(vx + Math.cos(a) * r1, vy + Math.sin(a) * r1 * 0.8); ctx.stroke(); } } } }
+    if (!vg || vgKey !== W + 'x' + H) { vgKey = W + 'x' + H; vg = ctx.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.35, W / 2, H * 0.55, Math.hypot(W, H) * 0.62); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(10,14,30,.3)'); }
     if (S.ltFlash > 0.02) { ctx.fillStyle = `rgba(235,240,255,${(S.ltFlash * 0.42).toFixed(2)})`; ctx.fillRect(-20, -20, W + 40, H + 40); }
     ctx.fillStyle = vg; ctx.fillRect(-20, -20, W + 40, H + 40);
     ctx.restore();
