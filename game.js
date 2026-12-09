@@ -2666,6 +2666,7 @@
     box(-2.45, 0, 3.4, 3.7, z, z + 0.6, A.deco2, 0.05); box(0, 2.45, 3.4, 3.7, z, z + 0.6, B.deco2, 0.05);
     ctx.globalAlpha = 1;
   }
+  let r3dInit = false;
   function render() {
     P = S.dist; camH = camH0 + (S.camUp || 0); ensureTrack(P + 300);
     Xp = sm(TR.X, P); thp = sm(TR.th, P); Ep = sm(TR.E, P);
@@ -2688,6 +2689,12 @@
     if (RM.cave) drawCaveRoof(C);
     ctx.fillStyle = css(C.s2); ctx.fillRect(-20, horizon, W + 40, H - horizon + 20);
 
+    let use3d = false;
+    if (window.R3D && !S.no3d && !/[?&]2d\b/.test(location.search)) {
+      if (!r3dInit) { r3dInit = true; R3D.init({ S, CFG, OB, SPECIAL, REALMS, BSTYLE, TR, sm, realmAt, bordInfo, borderPal, borderKind, gateOn, gateLock, eqItem, POW, TOKN, RIDE_COL, RIDE_STYLE, SLEDS, gearTier }); }
+      if (R3D.ok) { try { use3d = R3D.draw({ C, RM, nn, ww, P, camH, K, horizon, W, H, dpr }); if (use3d) ctx.drawImage(R3D.canvas, 0, 0, W, H); } catch (e) { S.no3d = true; use3d = false; window.__r3dErr = String(e && e.stack || e); console.warn('3D renderer off:', e); } }
+    }
+    if (!use3d) {
     // road strips, built near -> far (so we know what each hill hides), drawn far -> near
     const SL = 3, firstZ = Math.floor((P + 1.2 - CFG.playerD) / SL) * SL, strips = []; let minY = 1e9;
     for (let zw = firstZ; ; zw += SL) {
@@ -2831,6 +2838,7 @@
       else if (it.k === 'launch') drawLauncher(S.start.type, S.start);
       else { drawLaunchDevice(); const bk = S.bank || 0, bx = PX(S.px, CFG.playerD, 0), by = PY(S.py, CFG.playerD, 0); ctx.save(); ctx.translate(bx, by); ctx.rotate(bk); ctx.translate(-bx, -by); drawPlayer(); ctx.restore(); drawAura(); }
       if (clipped) ctx.restore();
+    }
     }
     const veil = clamp((14 - (S.fogLen || 14)) / 14 * 0.55, 0, 0.4);                  // thick-fog levels get a veil over everything
     if (veil > 0.01) { ctx.fillStyle = css(C.skyBot, 1, veil); ctx.fillRect(-20, -20, W + 40, H + 40); }
