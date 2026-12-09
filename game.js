@@ -17,8 +17,15 @@
   const OB = {
     low:  { y0: 0,   y1: 0.6, dep: 0.5, w: 0.86 },   // jump over
     wall: { y0: 0,   y1: 2.0, dep: 1.0, w: 0.86 },   // dodge sideways
-    bar:  { y0: 0.9, y1: 1.6, dep: 0.4, w: 0.98 }    // slide under
+    bar:  { y0: 0.9, y1: 1.6, dep: 0.4, w: 0.98 },   // slide under
+    pit:  { y0: 0,   y1: 0.32, dep: 2.4, w: 0.9 },   // hole in the road: jump over it
+    slider: { y0: 0, y1: 2.0, dep: 0.7, w: 0.8 },    // a wall sweeping across all three lanes
+    gate: { y0: 0,   y1: 2.0, dep: 0.5, w: 0.9 },    // laser gate that blinks on and off
+    ramp: { y0: 0,   y1: -1,  dep: 2.2, w: 0.9 },    // launches you into the air (helps)
+    boost: { y0: 0,  y1: -1,  dep: 2.5, w: 0.9 }     // speed strip (helps, but you get faster)
   };
+  const SPECIAL = { pit: 1, slider: 1, gate: 1, ramp: 1, boost: 1 };
+  const gateOn = o => ((S.t / 1.8 + o.ph) % 1) < 0.55;
 
   /* ---------------- realms (placeholder themes) ---------------- */
   const REALMS = [
@@ -75,15 +82,30 @@
       decor: [['bigshroom', 3.5, 1.3, 3.4, 8], ['glowtree', 3, 1.2, 3, 8], ['orb', 2.2, 1, 2.6, 7], ['flower', 3, 1, 2.4, 5.5], ['butterfly', 1.2, 1, 2.4, 5.5], ['crystal', 1.5, 0.9, 3.4, 8]],
       skyTop: '#a68be8', skyBot: '#ffd9f1', g1: '#dccdf6', g2: '#cdb9ef', s1: '#7fd8aa', s2: '#6fca9a',
       line: '#ff9fe1', deco: '#a45ad8', deco2: '#ff8bd2', low: '#ff8bd2', wall: '#7a4cb8', bar: '#5ed8c6',
-      w: { mixed: 5, wallPair: 2.5, lowRow: 1.8, barRow: 1.5, coinLine: 2.2, coinArc: 2.4 } }
+      w: { mixed: 5, wallPair: 2.5, lowRow: 1.8, barRow: 1.5, coinLine: 2.2, coinArc: 2.4 } },
+    { id: 'volcano', name: 'Magma Fields', ridge: 'peaks', road: 'obsidian', edge: 'lava', sky: 'vultures', clutter: 'rock', dieTitle: 'Melted!',
+      decor: [['cone', 2.2, 1.7, 6, 12], ['vent', 3, 1, 2.6, 6.5], ['obsid', 3.5, 1.1, 2.8, 8], ['boulder', 2, 1, 2.8, 7], ['lavapool', 2, 1.2, 3, 9], ['deadtree', 0.8, 1, 3, 7]],
+      skyTop: '#2a1424', skyBot: '#e0602c', g1: '#2e2833', g2: '#26212b', s1: '#3d2c31', s2: '#33262b',
+      line: '#ff7a2a', deco: '#4a2e36', deco2: '#9a4228', low: '#ff6a1f', wall: '#17121c', bar: '#ffb02a',
+      w: { mixed: 5, wallPair: 2.5, lowRow: 1.5, barRow: 1.5, coinLine: 2, coinArc: 2 } },
+    { id: 'moon', name: 'Moon Basin', space: true, moon: true, ridge: 'peaks', road: 'regolith', edge: 'dust', sky: 'none', clutter: 'moonrock', dieTitle: 'Lost in space!',
+      decor: [['crater', 3, 1.2, 2.8, 8], ['moonrock', 3, 1, 2.6, 7], ['lander', 0.5, 1, 4, 8], ['flagpole', 0.6, 1, 2.6, 5], ['dish', 1, 1, 3, 7], ['boulder', 1.5, 1, 3, 7]],
+      skyTop: '#020307', skyBot: '#161a2c', g1: '#a3a3ae', g2: '#92929e', s1: '#7a7a86', s2: '#6c6c78',
+      line: '#eef0ff', deco: '#43434f', deco2: '#62627a', low: '#b6b6c4', wall: '#d6d6e4', bar: '#ffd24a',
+      w: { mixed: 5, wallPair: 2.5, lowRow: 1.8, barRow: 1.5, coinLine: 2.2, coinArc: 2.4 } },
+    { id: 'cosmic', name: 'Cosmic Drift', space: true, ridge: 'none', road: 'starlane', edge: 'beam', sky: 'none', clutter: 'crystal', dieTitle: 'Swallowed by the void!',
+      decor: [['asteroid', 3.5, 1, 2.8, 9], ['planetoid', 1.5, 1.4, 5, 10], ['crystal', 3, 1.1, 2.6, 7], ['orb', 2, 1, 2.6, 7], ['satellite', 1.2, 1, 3, 8]],
+      skyTop: '#05031a', skyBot: '#2a1458', g1: '#1d1646', g2: '#171038', s1: '#120c2e', s2: '#0e0824',
+      line: '#7ae6ff', deco: '#3a2a8a', deco2: '#a05cff', low: '#6ff0ff', wall: '#8a5cff', bar: '#ff6ad5',
+      w: { mixed: 5, wallPair: 2.5, lowRow: 1.5, barRow: 1.5, coinLine: 2, coinArc: 2.2 } }
   ];
   // weather per biome: [type, weight]. clear / snow / rain / storm / fog / sand / embers / aurora / datarain
   const WXT = [[['snow', 5], ['clear', 3], ['fog', 2], ['aurora', 1.5], ['storm', 1.2]], [['embers', 4], ['clear', 3], ['sand', 3], ['storm', 1.3], ['rain', 1]], [['datarain', 5], ['clear', 2], ['storm', 2], ['fog', 1]],
     [['fireflies', 4], ['clear', 4], ['fog', 2]], [['fog', 4], ['rain', 3], ['fireflies', 3], ['storm', 1.3], ['clear', 1]], [['clear', 5], ['rain', 3], ['fog', 2], ['storm', 1.5]],
-    [['ash', 4], ['sand', 3], ['clear', 2], ['storm', 1.5], ['fog', 1.5]], [['clear', 4], ['leaves', 3], ['rain', 3], ['fog', 2], ['storm', 1]], [['clear', 6], ['storm', 1.5], ['rain', 1], ['fog', 0.5]], [['petals', 4], ['clear', 3], ['fireflies', 3], ['aurora', 2]]];
-  function pickWeather(ri) { const t = WXT[ri]; let tot = 0; t.forEach(e => { tot += e[1]; }); let r = Math.random() * tot; for (const e of t) { r -= e[1]; if (r <= 0) return e[0]; } return t[0][0]; }
+    [['ash', 4], ['sand', 3], ['clear', 2], ['storm', 1.5], ['fog', 1.5]], [['clear', 4], ['leaves', 3], ['rain', 3], ['fog', 2], ['storm', 1]], [['clear', 6], ['storm', 1.5], ['rain', 1], ['fog', 0.5]], [['petals', 4], ['clear', 3], ['fireflies', 3], ['aurora', 2]], [['ash', 4], ['embers', 4], ['clear', 2], ['storm', 1.5], ['fog', 1]], [['clear', 1]], [['clear', 1]]];
+  function pickWeather(ri) { if (REALMS[ri].space) return 'clear'; const t = WXT[ri]; let tot = 0; t.forEach(e => { tot += e[1]; }); let r = Math.random() * tot; for (const e of t) { r -= e[1]; if (r <= 0) return e[0]; } return t[0][0]; }
   const TOKN = [['Ice crystal', 'Ice crystals', [127, 220, 255]], ['Ember core', 'Ember cores', [255, 122, 46]], ['Neon chip', 'Neon chips', [255, 63, 208]], ['Glow pearl', 'Glow pearls', [90, 235, 205]], ['Marsh orb', 'Marsh orbs', [190, 215, 70]],
-    ['City token', 'City tokens', [255, 190, 50]], ['Scrap bolt', 'Scrap bolts', [196, 150, 96]], ['Golden acorn', 'Golden acorns', [232, 168, 56]], ['Sea shell', 'Sea shells', [255, 150, 160]], ['Fairy dust', 'Fairy dust', [214, 150, 255]]];
+    ['City token', 'City tokens', [255, 190, 50]], ['Scrap bolt', 'Scrap bolts', [196, 150, 96]], ['Golden acorn', 'Golden acorns', [232, 168, 56]], ['Sea shell', 'Sea shells', [255, 150, 160]], ['Fairy dust', 'Fairy dust', [214, 150, 255]], ['Magma shard', 'Magma shards', [255, 96, 40]], ['Moon pebble', 'Moon pebbles', [206, 210, 232]], ['Star shard', 'Star shards', [150, 120, 255]]];
   const NR = REALMS.length;
   // wings styles: feather, wax, mech, bat, insect, leaf, gull, butterfly, flame.  sled styles: classic, shell, board, cart, log, lily, hover, crystal, taxi, magma.
   const W3 = (id, name, cur, cost, style, c, page, x) => ({ id, slot: 'wings', name, cur, cost, style, c, page, x: x || {} });
@@ -106,6 +128,9 @@
     W3('w_leaf', 'Leaf wings', 7, 15, 'leaf', [[96, 180, 80], [52, 120, 56], [232, 168, 56]], 7),
     W3('w_gull', 'Gull wings', 8, 15, 'feather', [[250, 250, 252], [170, 186, 204], [255, 150, 160]], 8, { slim: true, tip: [40, 46, 60], spot: true, ed: [120, 134, 156], arm: [150, 160, 176], arm2: [255, 150, 160] }),
     W3('w_butterfly', 'Butterfly wings', 9, 15, 'butterfly', [[255, 150, 220], [150, 90, 230], [255, 240, 130]], 9),
+    W3('w_moon', 'Moon moth wings', 11, 15, 'butterfly', [[226, 228, 242], [150, 156, 182], [255, 240, 170]], 11),
+    W3('w_cosmic', 'Nebula wings', 12, 15, 'feather', [[150, 100, 255], [44, 22, 124], [122, 230, 255]], 12, { ed: [122, 230, 255], glow: [140, 90, 255], arm: [60, 30, 140], arm2: [122, 230, 255] }),
+    W3('w_volcano', 'Magma wings', 10, 15, 'flame', [[255, 92, 30], [120, 22, 12], [255, 214, 96]], 10, { glow: [255, 92, 30] }),
     S1('s_default', 'Classic sled', 'coins', 0, 'classic', [255, 107, 74]),
     S1('s_shell', 'Turtle shell', 'coins', 400, 'shell', [88, 170, 84]),
     S1('s_frost', 'Ice sled', 0, 10, 'ice', [120, 200, 255], 0),
@@ -118,12 +143,18 @@
     S1('s_forest', 'Log sled', 7, 10, 'log', [140, 92, 52], 7),
     S1('s_beach', 'Surfboard', 8, 10, 'board', [255, 120, 130], 8),
     S1('s_glade', 'Petal boat', 9, 10, 'petal', [255, 140, 210], 9),
+    S1('s_volcano', 'Obsidian sled', 10, 10, 'magma', [74, 62, 96], 10),
+    S1('s_moon', 'Lunar rover', 11, 10, 'hover', [214, 218, 234], 11),
+    S1('s_cosmic', 'Comet board', 12, 10, 'board', [130, 96, 255], 12),
     O3('o_default', 'Classic outfit', 'coins', 0, [[47, 111, 237], [255, 216, 77], [40, 60, 110]]),
     O3('o_hoodie', 'Red hoodie', 'coins', 300, [[214, 60, 58], [250, 250, 250], [48, 48, 64]]),
     O3('o_gold', 'Golden suit', 'gems', 20, [[250, 200, 60], [40, 40, 48], [90, 60, 30]]),
     O3('o_frost', 'Frost parka', 0, 20, [[120, 200, 255], [255, 255, 255], [60, 90, 140]], 0),
     O3('o_ember', 'Ember gear', 1, 20, [[200, 60, 30], [255, 194, 74], [70, 30, 24]], 1),
     O3('o_neon', 'Neon suit', 2, 20, [[100, 50, 210], [54, 230, 255], [30, 20, 80]], 2),
+    O3('o_moon', 'Astronaut', 11, 20, [[236, 238, 246], [255, 210, 70], [90, 96, 120]], 11),
+    O3('o_cosmic', 'Star traveller', 12, 20, [[76, 44, 168], [122, 230, 255], [24, 14, 60]], 12),
+    O3('o_volcano', 'Lava smith', 10, 20, [[64, 52, 74], [255, 122, 40], [30, 24, 36]], 10),
     O3('o_cave', 'Explorer', 3, 20, [[70, 130, 140], [250, 210, 70], [50, 56, 70]], 3),
     O3('o_swamp', 'Swamp waders', 4, 20, [[150, 160, 60], [90, 70, 40], [60, 80, 50]], 4),
     O3('o_city', 'City courier', 5, 20, [[240, 120, 40], [250, 250, 250], [50, 60, 90]], 5),
@@ -169,7 +200,7 @@
   const persistPR = () => { try { localStorage.setItem('runner-profiles', JSON.stringify(PR)); } catch (e) {} };
   try { const j = JSON.parse(localStorage.getItem(saveKey(PR.active)) || 'null'); if (j) save = Object.assign(save, j); } catch (e) {}
   save.st = save.st || {}; save.mx = save.mx || {}; save.day = save.day || { date: '', st: {}, done: [], tasks: [] }; save.week = save.week || { key: '', st: {}, done: [], tasks: [] };
-  save.lu = (save.lu && save.lu.length === 3) ? save.lu : [0, 0, 0]; save.unlocked = Math.min(save.unlocked || 1, 10); save.up = save.up || {}; save.gliders = save.gliders || 0; save.wingRand = !!save.wingRand; save.gems = save.gems || 0; save.tok = save.tok || []; while (save.tok.length < 10) save.tok.push(0); save.own = save.own || {}; save.eq = Object.assign({ wings: 'w_classic', sled: 's_default', outfit: 'o_default' }, save.eq || {}); save.lvTok = save.lvTok || {};
+  save.lu = (save.lu && save.lu.length === 3) ? save.lu : [0, 0, 0]; save.unlocked = Math.min(save.unlocked || 1, 10); save.up = save.up || {}; save.gliders = save.gliders || 0; save.wingRand = !!save.wingRand; save.gems = save.gems || 0; save.tok = save.tok || []; while (save.tok.length < REALMS.length) save.tok.push(0); save.own = save.own || {}; save.eq = Object.assign({ wings: 'w_classic', sled: 's_default', outfit: 'o_default' }, save.eq || {}); save.lvTok = save.lvTok || {}; save.xp = save.xp || 0; save.ms = (save.ms && save.ms.list) ? save.ms : null;
   let frozen = false;
   const persist = () => { if (frozen) return; try { localStorage.setItem(saveKey(PR.active), JSON.stringify(save)); } catch (e) {} };
   const upLv = id => save.up[id] || 0;
@@ -266,7 +297,9 @@
 
   /* ---------------- state ---------------- */
   const S = {
+    pw: { magnet: 0, x2: 0, boots: 0, dash: 0 }, boostT: 0, nextPow: 1e12,
     mode: 'menu', kind: 'endless', lvl: 0, info: null, len: 0, coinTotal: 0, paused: false, t: 0,
+    segs: [], bag: [], curR: 0, mg: 0,
     dist: 0, speed: 0, vel: 0, coins: 0, order: [...Array(NR).keys()], start: null, intro: false, tacc: 0,
     laneIdx: 1, px: 0, camX: 0, py: 0, vy: 0, slide: 0, squash: 0,
     obs: [], gold: [], nextSpawn: 0, gen: { lastFree: [0, 1, 2] },
@@ -277,7 +310,46 @@
     ? lerp(S.info.v0, S.info.v1, Math.min(1, z / (S.info.len * 0.8)))
     : lerp(10, 26, Math.min(1, z / 1600))) * (S.mul || 1);
   const diffAt = z => S.kind === 'level' ? S.info.diff : Math.min(1, z / 2000);
-  const realmAt = z => S.mode === 'menu' ? S.from : S.kind === 'level' ? S.info.realm : S.order[Math.floor(Math.max(0, z) / CFG.realmLen) % S.order.length];
+  // endless: fixed biomes, 750-1000 m each, random order, never the same biome twice in a row. Between two biomes there is a 60 m border zone.
+  function ensureSegs(z) {
+    const sg = S.segs;
+    while (!sg.length || sg[sg.length - 1].end < z) {
+      const prev = sg.length ? sg[sg.length - 1] : null;
+      if (!S.bag.length) { S.bag = [...Array(NR).keys()]; for (let i = NR - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [S.bag[i], S.bag[j]] = [S.bag[j], S.bag[i]]; } if (prev && S.bag[S.bag.length - 1] === prev.r) { [S.bag[0], S.bag[S.bag.length - 1]] = [S.bag[S.bag.length - 1], S.bag[0]]; } }
+      const r = S.bag.pop(), start = prev ? prev.end : 0; sg.push({ r, start, end: start + 750 + Math.floor(Math.random() * 251) });
+    }
+  }
+  const segIdx = z => { const sg = S.segs; for (let i = 0; i < sg.length; i++) if (z < sg[i].end) return i; return sg.length - 1; };
+  const BZ = 30;
+  // Border styles. To add your own: add a style here, then list the pair of biome ids in BORDER_PAIRS.
+  const BSTYLE = {
+    obsidian: { name: 'Obsidian shore', ground: [26, 22, 34], glow: [255, 110, 40], decor: [['obsid', 4, 1.2, 2.3, 5], ['vent', 2, 1, 2.4, 5], ['lavapool', 1.5, 1.2, 2.6, 6]] },
+    steam: { name: 'Steaming meltwater', ground: [150, 205, 225], glow: [255, 255, 255], decor: [['vent', 4, 1, 2.3, 5], ['pond', 2.5, 1.1, 2.8, 6], ['rock', 2, 1, 2.6, 6]] },
+    floe: { name: 'Ice floes', ground: [196, 232, 248], glow: [255, 255, 255], decor: [['drift', 3, 1, 2.4, 6], ['glacier', 2, 1.2, 3, 7], ['buoy', 1.5, 1, 2.8, 6]] },
+    scorch: { name: 'Scorched earth', ground: [44, 32, 28], glow: [255, 150, 60], decor: [['deadtree', 3, 1, 2.4, 6], ['boulder', 2, 1, 2.6, 6], ['vent', 1, 1, 2.6, 5]] },
+    reeds: { name: 'Reed shallows', ground: [96, 120, 70], glow: [220, 240, 130], decor: [['reeds', 4, 1, 2.2, 5], ['cypress', 1.5, 1, 3, 6], ['palm', 1.2, 1, 3, 6]] },
+    tunnel: { name: 'Cave mouth', ground: [30, 34, 44], glow: [90, 235, 205], decor: [['stalagmite', 4, 1.1, 2.4, 6], ['boulder', 2, 1, 2.6, 6], ['glowshroom', 2, 1, 2.6, 6]] },
+    glitch: { name: 'Glitch seam', ground: [30, 16, 64], glow: [77, 226, 255], decor: [['crystal', 3, 1, 2.6, 6], ['cube', 3, 1, 2.4, 5], ['pylon', 1.5, 1, 2.6, 5]] },
+    rubble: { name: 'Ruined edge', ground: [84, 78, 70], glow: [255, 210, 120], decor: [['rubble', 3, 1, 2.4, 5], ['ruin', 1.5, 1.3, 3, 7], ['lamp', 1, 1, 2.4, 4]] },
+    dust: { name: 'Moon dust', ground: [150, 150, 162], glow: [230, 232, 255], decor: [['crater', 3, 1.2, 2.4, 6], ['moonrock', 3, 1, 2.4, 6]] },
+    rift: { name: 'Star rift', ground: [14, 8, 40], glow: [122, 230, 255], decor: [['asteroid', 3, 1, 2.4, 6], ['crystal', 2.5, 1, 2.4, 6], ['orb', 2, 1, 2.4, 6]] },
+    gate: { name: 'Border', ground: [92, 96, 108], glow: [255, 240, 200], decor: [['boulder', 3, 1, 2.6, 6]] }
+  };
+  const BORDER_PAIRS = { 'beach|volcano': 'obsidian', 'frost|volcano': 'steam', 'ember|frost': 'steam', 'beach|frost': 'floe', 'beach|swamp': 'reeds', 'forest|swamp': 'reeds', 'forest|volcano': 'scorch', 'ember|forest': 'scorch', 'glade|volcano': 'scorch', 'city|waste': 'rubble', 'city|volcano': 'scorch', 'ember|volcano': 'obsidian', 'swamp|volcano': 'steam', 'ember|waste': 'rubble', 'beach|ember': 'scorch' };
+  function borderKind(a, b) {
+    const ia = REALMS[a].id, ib = REALMS[b].id, key = [ia, ib].sort().join('|'); if (BORDER_PAIRS[key]) return BORDER_PAIRS[key];
+    if (ia === 'cosmic' || ib === 'cosmic') return 'rift'; if (ia === 'moon' || ib === 'moon') return 'dust';
+    if (ia === 'cave' || ib === 'cave') return 'tunnel'; if (ia === 'neon' || ib === 'neon') return 'glitch';
+    const hot = id => id === 'ember' || id === 'volcano' || id === 'waste', wet = id => id === 'beach' || id === 'swamp' || id === 'frost';
+    if ((hot(ia) && wet(ib)) || (hot(ib) && wet(ia))) return 'steam'; return 'gate';
+  }
+  const borderName = (a, b) => BSTYLE[borderKind(a, b)].name;
+  function bordInfo(z) {
+    if (S.kind !== 'endless' || S.mode === 'menu') return null;
+    for (let i = 0; i < S.segs.length - 1; i++) { const e = S.segs[i].end; if (z > e - BZ && z < e + BZ) return { a: S.segs[i].r, b: S.segs[i + 1].r, e, t: (z - (e - BZ)) / (2 * BZ), style: borderKind(S.segs[i].r, S.segs[i + 1].r) }; }
+    return null;
+  }
+  const realmAt = z => S.mode === 'menu' ? S.from : S.kind === 'level' ? S.info.realm : (S.segs.length ? S.segs[segIdx(Math.max(0, z))].r : S.from);
 
   /* ---------------- the track: bends (curvature) and hills (slope), one value per metre ---------------- */
   const TR = { kappa: [], sigma: [], th: [0], X: [0], E: [0], latN: 0, verN: 0, lastSign: 0, rng: Math.random, inten: () => 0.4 };
@@ -326,13 +398,14 @@
     if (!f.some(b => gen.lastFree.some(a => Math.abs(a - b) <= 1))) { const a = gen.lastFree[rint(gen.lastFree.length)]; lanes[a] = 0; f = freeLanes(lanes); }
     gen.lastFree = f; return lanes;
   }
+  const heat = () => S.kind === 'endless' ? clamp((S.dist - 2000) / 8000, 0, 1) : 0;      // endless gets denser after 2 km
   function makePattern(kind, diff, speed, gen) {
     const rows = [], coins = [];
     const gap = () => rnd(0.8, 1.1) * Math.max(8, speed * 0.95) * (1 + 0.4 * (1 - diff));        // more room to react early on
     switch (kind) {
       case 'mixed': {
-        const n = 1 + (RG() < diff * 0.7 ? 1 : 0) + (RG() < diff * 0.4 ? 1 : 0);
-        const pObs = 0.22 + 0.3 * diff, wWall = 0.2 + 0.2 * diff;
+        const n = 1 + (RG() < diff * 0.7 ? 1 : 0) + (RG() < diff * 0.4 + 0.25 * heat() ? 1 : 0);
+        const pObs = 0.22 + 0.3 * diff + 0.12 * heat(), wWall = 0.2 + 0.2 * diff;
         for (let r = 0; r < n; r++) {
           const lanes = [0, 0, 0];
           for (let l = 0; l < 3; l++) if (RG() < pObs) { const x = RG(); lanes[l] = x < wWall ? 'wall' : x < wWall + 0.4 ? 'low' : 'bar'; }
@@ -347,6 +420,24 @@
         break;
       }
       case 'barRow': rows.push({ dz: 0, lanes: fixRow(['bar', 'bar', 'bar'], gen) }); break;
+      case 'pitRow': {
+        const free = rint(3), lanes = ['pit', 'pit', 'pit']; if (RG() < 0.6) lanes[free] = 0; rows.push({ dz: 0, lanes: fixRow(lanes, gen) });
+        for (let l = 0; l < 3; l++) if (lanes[l] === 'pit' && RG() < 0.8) for (let i = 0; i < 6; i++) coins.push({ dz: -3.4 + i * 0.7, lane: l, y: 0.95 + 0.6 * Math.sin(i / 5 * Math.PI) });
+        break;
+      }
+      case 'rampRun': {
+        const l = rint(3), lanes = [0, 0, 0]; lanes[l] = 'ramp'; rows.push({ dz: 0, lanes });
+        const D = Math.max(10, speed * 0.8 - 6);
+        for (let i = 0; i < 8; i++) { const t = i / 7; coins.push({ dz: -1 + D * t, lane: l, y: 0.5 + 12 * t * (1 - t) }); }
+        break;
+      }
+      case 'boostRow': {
+        const l = rint(3), lanes = [0, 0, 0]; lanes[l] = 'boost'; rows.push({ dz: 0, lanes });
+        for (let i = 0; i < 8; i++) coins.push({ dz: 3 + i * 2.4, lane: l, y: 0.6 });
+        break;
+      }
+      case 'gateRow': rows.push({ dz: 0, lanes: ['gate', 'gate', 'gate'] }); break;
+      case 'slider': rows.push({ dz: 0, lanes: [0, 'slider', 0] }); break;
       case 'coinLine': { const l = rint(3), n = 5 + rint(6); for (let i = 0; i < n; i++) coins.push({ dz: i * 2.2, lane: l, y: 0.6 }); break; }
       case 'coinArc': {
         const l = rint(3), lanes = [0, 0, 0]; lanes[l] = 'low'; fixRow(lanes, gen); rows.push({ dz: 0, lanes });
@@ -361,13 +452,17 @@
     while (S.nextSpawn < S.dist + CFG.viewFar + 10) {
       if (S.nextSpawn > S.len - 30 && S.kind === 'level') { S.nextSpawn = 1e12; break; }
       const sp = baseSpeed(S.nextSpawn) * 1.2;
-      const kind = S.nextSpawn < (S.kind === 'level' ? 60 : 130) ? 'coinLine' : pick(REALMS[realmAt(S.nextSpawn)].w);
+      const wts = Object.assign({}, REALMS[realmAt(S.nextSpawn)].w);
+      if (S.kind === 'endless') { const zz = S.nextSpawn; if (zz > 150) wts.rampRun = 1.3; if (zz > 250) wts.pitRow = 1.6; if (zz > 400) wts.boostRow = 0.9; if (zz > 700) wts.gateRow = 1.2; if (zz > 1000) wts.slider = 1.1; }
+      const kind = S.nextSpawn < (S.kind === 'level' ? 60 : 130) ? 'coinLine' : pick(wts);
       const p = makePattern(kind, diffAt(S.nextSpawn), sp, S.gen);
       let z = S.nextSpawn, last = z;
       for (const row of p.rows) {
         z += row.dz; last = Math.max(last, z);
         if (z > lim) continue;
-        for (let l = 0; l < 3; l++) { const t = row.lanes[l]; if (t) S.obs.push({ z, lane: l, x: LANES[l], type: t }); }
+        for (let l = 0; l < 3; l++) { const t = row.lanes[l]; if (!t) continue; const ob = { z, lane: l, x: LANES[l], type: t };
+          if (t === 'slider') { ob.cx = 0; ob.amp = 1.0; ob.sp = 1.5; ob.ph = Math.random() * 6.28; ob.x = ob.cx + ob.amp * Math.sin(ob.ph); } else if (t === 'gate') ob.ph = l / 3;
+          S.obs.push(ob); }
       }
       const base = S.nextSpawn; let maxCoin = base;
       for (const c of p.coins) { const cz = base + 4 + c.dz; maxCoin = Math.max(maxCoin, cz); if (cz > lim) continue; S.gold.push({ z: cz, x: LANES[c.lane], y: c.y, got: false }); S.coinTotal++; }
@@ -379,6 +474,13 @@
   let RXp = Math.random, RXt = Math.random, RXg = Math.random;
   const rr = (g, a, b) => a + g() * (b - a);
   const safeZ = (z, x) => { for (let k = 0; k < 8; k++) { if (!S.obs.some(o => Math.abs(o.x - x) < 0.5 && o.z + 1.2 > z - 1.5 && o.z < z + 1.5)) return z; z += 6; } return z; };
+  const POW = {
+    magnet: { name: 'Magnet', dur: 10, icon: 'magnet', col: [236, 72, 90], w: 3 },
+    x2: { name: 'Double coins', dur: 10, icon: 'coin', col: [255, 196, 40], w: 3 },
+    boots: { name: 'Jump boots', dur: 10, icon: 'boots', col: [70, 200, 110], w: 2.2 },
+    dash: { name: 'Dash', dur: 4.5, icon: 'next', col: [60, 190, 255], w: 1.6 },
+    shield: { name: 'Shield', dur: 0, icon: 'shield', col: [120, 150, 255], w: 1.3 }
+  };
   const pickGap = () => rr(RXp, 800, 1400) * (1 - 0.08 * upLv('pfreq'));
   // a spot above a low barrier (jump for it) or under a bar (slide for it)
   function barSpot(z) {
@@ -399,6 +501,11 @@
       const l = Math.floor(RXt() * 3); let z = S.nextTok, x = LANES[l], y = 0.8; S.nextTok += rr(RXt, 240, 420);
       const sp = RXt() < 0.55 ? barSpot(z) : null; if (sp) { z = sp.z; x = sp.x; y = sp.y; } else z = safeZ(z, x);
       if (S.kind === 'level' || z > lim) continue; S.toks.push({ z, x, y, realm: realmAt(z), type: 'tok', got: false });
+    }
+    while (S.kind === 'endless' && S.nextPow < hi) {
+      const l = Math.floor(Math.random() * 3), z = safeZ(S.nextPow, LANES[l]); S.nextPow += rr(Math.random, 380, 720);
+      const ks = Object.keys(POW), ws = ks.map(k => POW[k].w); let r = Math.random() * ws.reduce((a, b) => a + b, 0), ty = ks[0]; for (let i = 0; i < ks.length; i++) { r -= ws[i]; if (r <= 0) { ty = ks[i]; break; } }
+      S.picks.push({ z, x: LANES[l], type: ty, got: false });
     }
     while (S.kind === 'endless' && S.nextGem < hi) { const l = Math.floor(RXg() * 3), z = safeZ(S.nextGem, LANES[l]); S.nextGem += rr(RXg, 1500, 3000); S.toks.push({ z, x: LANES[l], type: 'gem', got: false }); }
     while (S.lvQ.length && S.lvQ[0].z < hi) { const q = S.lvQ.shift(), x = LANES[q.lane]; S.toks.push({ z: safeZ(q.z, x), x, realm: S.info.realm, type: 'tok', idx: q.idx, got: false }); }
@@ -507,16 +614,17 @@
   /* ---------------- run control ---------------- */
   function hideAll() { ['menu', 'over', 'pause', 'levels', 'ach', 'stats', 'upg', 'prof'].forEach(id => $(id).classList.add('hidden')); }
   function startRun(kind, lvl) {
-    kind = kind || S.kind; lvl = lvl || S.lvl;
+    kind = kind || S.kind; lvl = lvl || S.lvl; ensureMissions(); S.msDone = 0; S.msCoins = 0;
     const info = kind === 'level' ? levelInfo(lvl) : null;
     RG = kind === 'level' ? mulberry(1000 + lvl) : Math.random;
     trackInit(kind === 'level' ? mulberry(5000 + lvl) : Math.random, kind === 'level' ? () => info.terr : z => Math.min(1, 0.3 + z / 2500));
     const order = [...Array(NR).keys()]; if (!info) for (let i = NR - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-    const r0 = info ? info.realm : order[0], stype = info ? null : pickStart(), mul0 = 1 + 0.1 * upLv('engine');
+    S.segs = []; S.bag = []; if (!info) ensureSegs(1500);
+    const r0 = info ? info.realm : S.segs[0].r, stype = info ? null : pickStart(), mul0 = 1 + 0.1 * upLv('engine');
     CFG.viewFar = Math.round(64 * Math.min(1.8, 1 + (mul0 - 1) * 0.7));       // see further when you go faster
     RXp = kind === 'level' ? mulberry(9100 + lvl) : Math.random; RXt = kind === 'level' ? mulberry(9200 + lvl) : Math.random; RXg = Math.random;
     const mask = kind === 'level' ? (save.lvTok[lvl] || 0) : 0;
-    Object.assign(S, { order, start: null, intro: false, tacc: 0, mode: 'play', kind, lvl, info, fogBase: info ? info.fog : 14, fogLen: info ? info.fog : 14, wx: info ? info.wx : 0.8, weather: info ? info.weather : pickWeather(r0), wxI: 1, wxNext: null, ltT: 2, ltFlash: 0, bolt: null, thunderT: 0, clouds: [], mul: mul0, mag: upLv('magnet'), shield: upLv('shield'), coinMul: 1 + 0.2 * upLv('coins'), prev: 0, zapT: 0, earned: 0, picks: [], toks: [], veh: null, grace: 0, vm: 0.9, lastWingZ: null, runTok: 0, runGems: 0, airCoins: 0, nextPick: kind === 'level' ? rr(RXp, 500, 800) : rr(RXp, 350, 700), nextTok: rr(RXt, 120, 260), nextGem: rr(RXg, 800, 1500),
+    Object.assign(S, { mg: 0, curR: r0, order, start: null, intro: false, tacc: 0, mode: 'play', kind, lvl, info, fogBase: info ? info.fog : 14, fogLen: info ? info.fog : 14, wx: info ? info.wx : 0.8, weather: info ? info.weather : pickWeather(r0), wxI: 1, wxNext: null, ltT: 2, ltFlash: 0, bolt: null, thunderT: 0, clouds: [], mul: mul0, mag: upLv('magnet'), shield: upLv('shield'), coinMul: 1 + 0.2 * upLv('coins') + missionBonus(), prev: 0, zapT: 0, earned: 0, picks: [], toks: [], veh: null, grace: 0, vm: 0.9, lastWingZ: null, runTok: 0, runGems: 0, airCoins: 0, pw: { magnet: 0, x2: 0, boots: 0, dash: 0 }, boostT: 0, nextPow: kind === 'level' ? 1e12 : rr(Math.random, 260, 520), nextPick: kind === 'level' ? rr(RXp, 500, 800) : rr(RXp, 350, 700), nextTok: rr(RXt, 120, 260), nextGem: rr(RXg, 800, 1500),
       lvQ: info ? [0, 1, 2].filter(i => !((mask >> i) & 1)).map(i => ({ z: info.len * (0.2 + 0.25 * i) + 10, idx: i, lane: (lvl * 2 + i) % 3 })) : [], len: info ? info.len : 1e12, coinTotal: 0, paused: false, dist: 0, vel: 0, coins: 0, laneIdx: 1, px: 0, camX: 0, py: 0, vy: 0, slide: 0, squash: 0,
       obs: [], gold: [], nextSpawn: 20, gen: { lastFree: [0, 1, 2] }, from: r0, to: r0, tr: 1, shake: 0, flash: 0, deadT: 0, finT: 0, lastHit: null, achT: 0, stars: 0, acc: 0 });
     S.speed = baseSpeed(0);
@@ -534,6 +642,7 @@
     try { navigator.vibrate && navigator.vibrate(60); } catch (e) {}
     bump('runs'); bump('crashes'); save.runs++; S.earned = Math.round(S.coins * S.coinMul); save.coins += S.earned; bumpMax('bestCoins', S.coins);
     if (S.kind === 'endless') { save.best = Math.max(save.best, Math.floor(S.dist)); bumpMax('bestDist', Math.floor(S.dist)); }
+    if (S.kind === 'endless') { S.msDone = 0; S.msCoins = 0; S.rankCoins = 0; S.rankGems = 0; checkMissions(); giveXp(Math.floor(S.dist / 10) + S.coins + 12 * (S.msDone || 0)); }
     checkAch(); persist();
   }
   function finishLevel() {
@@ -550,8 +659,9 @@
   const starsHtml = (n, cls) => [0, 1, 2].map(k => `<svg class="st${k < n ? ' on' : ''}" style="--i:${k}"><use href="#i-star"/></svg>`).join('');
   const realmNow = () => S.kind === 'level' ? S.info.realm : (S.tr > 0.5 ? S.to : S.from);
   const setTheme = r => { document.body.className = 't' + r; };
-  const CAUSE = { energy: 'Ran out of energy', wall: 'Ran into a wall', low: 'Tripped over a barrier', bar: 'Hit the overhead bar' };
+  const CAUSE = { pit: 'Fell into a pit', slider: 'Hit a sweeping wall', gate: 'Zapped by a laser gate', energy: 'Ran out of energy', wall: 'Ran into a wall', low: 'Tripped over a barrier', bar: 'Hit the overhead bar' };
   const tile = (v, l) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`;
+  function rankHtml() { const rk = rankOf(save.xp); return `<div class="rk"><b>Rank ${rk.r}</b><span>+${S.xpGain || 0} XP${S.rankUp ? ' · Rank up! +' + S.rankCoins + ' coins' + (S.rankGems ? ' +' + S.rankGems + ' gems' : '') : ''}</span><div class="ab"><i style="width:${(rk.cur / rk.need * 100).toFixed(0)}%"></i></div></div>`; }
   function showOver() {
     const win = S.mode === 'finish', lv = S.kind === 'level', ri = realmNow(), R = REALMS[ri];
     setTheme(ri);
@@ -560,9 +670,9 @@
     const cause = `<div class="cause">${CAUSE[S.lastHit && S.lastHit.type] || ''}</div>`;
     if (win) $('res').innerHTML = `<div class="stars">${starsHtml(S.stars)}</div><div class="tiles">${tile(S.coins + ' / ' + S.coinTotal, 'Coins')}${tile('+' + (S.stars * 5 + S.earned - S.coins), 'Bonus')}${S.runTok ? tile('+' + S.runTok, TOKN[realmNow()][1]) : ''}${S.runGems ? tile('+' + S.runGems, 'Gems') : ''}</div>`;
     else if (lv) $('res').innerHTML = `${cause}<div class="tiles">${tile(Math.floor(S.dist / S.len * 100) + '%', 'Progress')}${tile(S.earned, 'Coins')}${S.runTok ? tile('+' + S.runTok, 'Tokens') : ''}</div>`;
-    else $('res').innerHTML = `${cause}${S.dist > 20 && Math.floor(S.dist) >= save.best ? '<div class="tag">New best</div>' : ''}<div class="tiles">${tile(Math.floor(S.dist) + ' m', 'Distance')}${tile(save.best + ' m', 'Best')}${tile(S.earned, 'Coins')}${S.runTok ? tile('+' + S.runTok, 'Tokens') : ''}${S.runGems ? tile('+' + S.runGems, 'Gems') : ''}${tile(save.coins, 'In your wallet')}</div>`;
+    else $('res').innerHTML = `${cause}${S.dist > 20 && Math.floor(S.dist) >= save.best ? '<div class="tag">New best</div>' : ''}<div class="tiles">${tile(Math.floor(S.dist) + ' m', 'Distance')}${tile(save.best + ' m', 'Best')}${tile(S.earned, 'Coins')}${S.runTok ? tile('+' + S.runTok, 'Tokens') : ''}${S.runGems ? tile('+' + S.runGems, 'Gems') : ''}${tile(save.coins, 'In your wallet')}</div>${rankHtml()}${msCompact()}`;
     $('next').classList.toggle('hidden', !(win && S.lvl < CFG.levels));
-    $('toLevels').classList.toggle('hidden', !lv);
+    $('toLevels').classList.add('hidden');
     $('retry').querySelector('span').textContent = lv ? 'Retry level' : 'Run again';
     $('over').classList.remove('hidden');
   }
@@ -570,11 +680,11 @@
   function showMenu() {
     persist(); S.mode = 'menu'; S.kind = 'endless'; S.paused = false; RG = Math.random; trackInit(Math.random, () => 0.45); S.dist = 0; S.obs = []; S.gold = []; S.picks = []; S.toks = []; S.veh = null; S.grace = 0; S.vm = 0.9; S.len = 1e12; S.tr = 1; S.fogLen = 14; S.wx = 0.8;
     const r = Math.floor(Math.random() * REALMS.length); S.from = S.to = r; S.weather = pickWeather(r); S.wxI = 1; S.wxNext = null; S.clouds = []; S.bolt = null; S.fogBase = 14; S.menuTod = TOD[['day', 'day', 'dusk', 'night', 'dawn'][Math.floor(Math.random() * 5)]]; setTheme(r);
-    const done = Object.keys(save.lv).length;
-    $('best').innerHTML = (save.best || done) ? `Best <b>${save.best} m</b> &nbsp;·&nbsp; Levels <b>${done}/${CFG.levels}</b>` : 'Ready when you are';
+    ensureMissions(); const rk = rankOf(save.xp);
+    $('best').innerHTML = save.best ? `Rank <b>${rk.r}</b> &nbsp;·&nbsp; Best <b>${save.best} m</b>` : `Rank <b>${rk.r}</b> &nbsp;·&nbsp; Ready when you are`;
     $('mCoins').textContent = save.coins; $('mGems').textContent = save.gems; snd(); updProfChip();
     hideAll(); $('menu').classList.remove('hidden'); $('prog').classList.add('hidden');
-    ['dist', 'coins', 'pbtn', 'speed', 'shd', 'tokc', 'vehc', 'glc', 'enc', 'lm'].forEach(id => $(id).classList.add('hidden'));
+    $('pwr').innerHTML = ''; S._pk = ''; ['dist', 'coins', 'pbtn', 'speed', 'shd', 'tokc', 'vehc', 'glc', 'enc', 'lm'].forEach(id => $(id).classList.add('hidden'));
     const tot = ALL_LIFETIME().length + 0, got = save.ach.length; $('achCount').textContent = `${got}/${tot}`;
   }
   /* ---------------- account & settings ---------------- */
@@ -719,7 +829,7 @@
   function toast(t, bonus) { const el = $('toast'); el.innerHTML = IC('star') + '<span></span>'; el.lastChild.textContent = bonus == null ? t : typeof bonus === 'string' ? t + '  ' + bonus : t + '  +' + bonus + ' coins'; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2600); }
   function showBanner(t, sub) { const b = $('banner'); b.textContent = t; if (sub) { const sm2 = document.createElement('small'); sm2.textContent = sub; b.appendChild(document.createElement('br')); b.appendChild(sm2); } b.classList.add('show'); clearTimeout(bannerTO); bannerTO = setTimeout(() => b.classList.remove('show'), 2400); }
   function setPause(on) {
-    if (on && (S.mode === 'play')) { setTheme(realmNow()); S.paused = true; $('pause').classList.remove('hidden'); }
+    if (on && (S.mode === 'play')) { setTheme(realmNow()); if (S.kind === 'endless') { ensureMissions(); $('pms').innerHTML = '<h3>Missions</h3>' + msCompact(); } else $('pms').innerHTML = ''; S.paused = true; $('pause').classList.remove('hidden'); }
     else if (!on) { S.paused = false; $('pause').classList.add('hidden'); }
   }
 
@@ -727,8 +837,8 @@
   const act = {
     left() { if (S.mode === 'play' && !S.paused && S.laneIdx > 0) { S.laneIdx--; bump('lanes'); } },
     right() { if (S.mode === 'play' && !S.paused && S.laneIdx < 2) { S.laneIdx++; bump('lanes'); } },
-    jump() { if (S.mode !== 'play' || S.paused || S.intro || (S.veh && S.veh.type === 'wings')) return; if (S.py <= 0.001) { S.vy = CFG.jumpV; S.slide = 0; sfx.jump(); bump('jumps'); } },
-    slide() { if (S.mode !== 'play' || S.paused || S.intro || (S.veh && S.veh.type === 'wings')) return; if (S.py > 0.001) S.vy = CFG.fastFall; else { S.slide = CFG.slideTime; sfx.slide(); bump('slides'); } }
+    jump() { if (S.mode !== 'play' || S.paused || S.intro || (S.veh && S.veh.type === 'wings')) return; if (S.py <= 0.001) { S.vy = CFG.jumpV * (1 - 0.2 * S.mg) * (S.pw.boots > 0 ? 1.28 : 1); S.slide = 0; sfx.jump(); bump('jumps'); } },
+    slide() { if (S.mode !== 'play' || S.paused || S.intro || (S.veh && S.veh.type === 'wings')) return; if (S.py > 0.001) S.vy = CFG.fastFall * (1 - 0.4 * S.mg); else { S.slide = CFG.slideTime; sfx.slide(); bump('slides'); } }
   };
   addEventListener('keydown', e => {
     const k = e.key; ac();
@@ -755,12 +865,65 @@
   let lastTap = 0, lastTX = 0;
   cv.addEventListener('pointerup', e => { if (g && !g.done && S.mode === 'play' && !S.paused) { const n = performance.now(); if (n - lastTap < 330 && Math.abs(e.clientX - lastTX) < 60) { lastTap = 0; useGlider(); } else { lastTap = n; lastTX = e.clientX; } } });
   ['pointerup', 'pointercancel'].forEach(ev => cv.addEventListener(ev, () => { g = null; }));
+  /* ---------------- missions & rank (endless) ---------------- */
+  const MS_POOL = [
+    { k: 'coins', stat: 'coins', n: 40, text: n => `Collect ${n} coins` },
+    { k: 'jumps', stat: 'jumps', n: 25, text: n => `Jump ${n} times` },
+    { k: 'slides', stat: 'slides', n: 15, text: n => `Slide ${n} times` },
+    { k: 'lanes', stat: 'lanes', n: 50, text: n => `Change lanes ${n} times` },
+    { k: 'passed', stat: 'passed', n: 60, text: n => `Dodge ${n} obstacles` },
+    { k: 'pow', stat: 'pk_pow', n: 3, text: n => `Grab ${n} power-ups` },
+    { k: 'veh', stat: 'pk_veh', n: 2, text: n => `Ride ${n} vehicles` },
+    { k: 'ramps', stat: 'ramps', n: 3, text: n => `Launch off ${n} ramps` },
+    { k: 'pits', stat: 'pass_pit', n: 6, text: n => `Leap over ${n} pits` },
+    { k: 'boost', stat: 'boosts', n: 2, text: n => `Hit ${n} boost strips` },
+    { k: 'distT', stat: 'dist', n: 1500, text: n => `Run ${n} m in total` },
+    { k: 'distR', run: 'dist', n: 600, text: n => `Run ${n} m in one run` },
+    { k: 'coinR', run: 'coins', n: 30, text: n => `Collect ${n} coins in one run` }
+  ];
+  const msGoal = (d, set) => { const v = d.n * (1 + 0.4 * (set - 1)); return d.n >= 100 ? Math.round(v / 50) * 50 : d.n >= 20 ? Math.round(v / 5) * 5 : Math.max(d.n, Math.round(v)); };
+  const msDef = k => MS_POOL.find(d => d.k === k);
+  function ensureMissions() {
+    if (save.ms && save.ms.list && save.ms.list.length === 3) return;
+    const set = save.ms ? save.ms.set : 1, pool = [...MS_POOL], list = [];
+    while (list.length < 3) { const d = pool.splice(Math.floor(Math.random() * pool.length), 1)[0]; list.push({ k: d.k, goal: msGoal(d, set), base: d.stat ? (save.st[d.stat] || 0) : 0, done: false }); }
+    save.ms = { set, list };
+  }
+  const missionBonus = () => 0.05 * Math.min(10, ((save.ms && save.ms.set) || 1) - 1);
+  const msProg = m => { const d = msDef(m.k); if (d.run) return d.run === 'dist' ? Math.floor(S.dist || 0) : (S.coins || 0); return Math.max(0, (save.st[d.stat] || 0) - m.base); };
+  function checkMissions() {
+    if (S.kind !== 'endless' && S.mode !== 'dead') return; ensureMissions(); let all = true, changed = false;
+    for (const m of save.ms.list) {
+      if (!m.done && msProg(m) >= m.goal) { m.done = true; changed = true; const r = 15 + 5 * save.ms.set; save.coins += r; S.msCoins = (S.msCoins || 0) + r; S.msDone = (S.msDone || 0) + 1; toast('Mission complete: ' + msDef(m.k).text(m.goal), r); sfx.ach(); }
+      if (!m.done) all = false;
+    }
+    if (all) { const ns = save.ms.set + 1; save.gems += ns % 3 === 0 ? 1 : 0; save.ms = { set: ns, list: [] }; ensureMissions(); S.coinMul = (S.coinMul || 1) + 0.05; setTimeout(() => showBanner('Mission set ' + (ns - 1) + ' complete!', 'Coin bonus +' + Math.round(missionBonus() * 100) + '%'), 500); changed = true; }
+    if (changed) persist();
+  }
+  const rankNeed = r => Math.round(100 * Math.pow(1.22, r - 1));
+  function rankOf(xp) { let r = 1, need = rankNeed(1); while (xp >= need) { xp -= need; r++; need = rankNeed(r); } return { r, cur: xp, need }; }
+  function giveXp(n) {
+    const a = rankOf(save.xp).r; save.xp += n; const b = rankOf(save.xp).r; S.xpGain = n; S.rankUp = 0;
+    for (let r = a + 1; r <= b; r++) { const c = 40 + 10 * r, g = r % 5 === 0 ? 2 : 0; save.coins += c; save.gems += g; S.rankUp = r; S.rankCoins = (S.rankCoins || 0) + c; S.rankGems = (S.rankGems || 0) + g; }
+  }
+  function msCompact() {
+    ensureMissions(); return `<div class="msl">${save.ms.list.map(m => { const d = msDef(m.k), v = Math.min(m.goal, msProg(m)); return `<div class="${m.done ? 'ok' : ''}"><span>${m.done ? IC('check') : ''}${d.text(m.goal)}</span><em>${m.done ? 'Done' : v + ' / ' + m.goal}</em></div>`; }).join('')}</div>`;
+  }
   let achTab = 'daily';
-  const TABS = [['daily', 'Daily'], ['weekly', 'Weekly'], ['regular', 'Regular'], ['hard', 'Hard'], ['thematic', 'Thematic']];
+  const TABS = [['missions', 'Missions'], ['daily', 'Daily'], ['weekly', 'Weekly'], ['regular', 'Regular'], ['hard', 'Hard'], ['thematic', 'Thematic']];
   function showAch(tab) {
     ensurePeriods(); achTab = tab || achTab;
     const tabs = $('achTabs'); tabs.textContent = '';
     for (const [k, label] of TABS) { const b = document.createElement('button'); b.textContent = label; if (k === achTab) b.className = 'on'; b.onclick = () => showAch(k); tabs.appendChild(b); }
+    if (achTab === 'missions') {
+      ensureMissions(); $('achNote').textContent = `Set ${save.ms.set}. Finish all three for a permanent coin bonus. Now +${Math.round(missionBonus() * 100)}%.`;
+      const box = $('achList'); box.textContent = '';
+      for (const m of save.ms.list) { const d = msDef(m.k), v = Math.min(m.goal, msProg(m)), r = 15 + 5 * save.ms.set, el = document.createElement('div'); el.className = 'ai' + (m.done ? ' done' : '');
+        el.innerHTML = `<div class="at"><b>${m.done ? IC('check') : ''}${d.text(m.goal)}</b><span>+${r}${IC('coin')}</span></div><div class="ad">${m.done ? 'Done' : v + ' / ' + m.goal}</div><div class="ab"><i style="width:${(m.done ? 100 : v / m.goal * 100).toFixed(0)}%"></i></div>`; box.appendChild(el); }
+      const rk = rankOf(save.xp), el = document.createElement('div'); el.className = 'ai';
+      el.innerHTML = `<div class="at"><b>Rank ${rk.r}</b><span>${rk.cur} / ${rk.need} XP</span></div><div class="ad">XP comes from distance, coins and missions. Each rank pays coins (and gems every 5th).</div><div class="ab"><i style="width:${(rk.cur / rk.need * 100).toFixed(0)}%"></i></div>`; box.appendChild(el);
+      hideAll(); $('ach').classList.remove('hidden'); return;
+    }
     const lists = { daily: [save.day.tasks, save.day.done, 'day'], weekly: [save.week.tasks, save.week.done, 'week'], regular: [REGULAR, save.ach, ''], hard: [HARD, save.ach, ''], thematic: [THEMATIC, save.ach, ''] };
     const [items, done, scope] = lists[achTab];
     $('achNote').textContent = { daily: 'New tasks every day (at midnight).', weekly: 'New tasks every Monday.', regular: 'Easy goals to get you going.', hard: 'Long-term challenges.', thematic: 'Special themed goals.' }[achTab];
@@ -783,7 +946,7 @@
       ['Distance', [['Total distance', ((st.dist || 0) / 1000).toFixed(1) + ' km']].concat(REALMS.map(r => [r.name, ((st['dist_' + r.id] || 0) / 1000).toFixed(1) + ' km']))],
       ['Moves', [['Jumps', nf(st.jumps)], ['Slides', nf(st.slides)], ['Lane changes', nf(st.lanes)], ['Lightning strikes', nf(st.zaps)]]],
       ['Coins', [['Collected in total', nf(st.coins)], ['In your wallet', nf(save.coins)]]],
-      ['Obstacles passed', [['All obstacles', nf(st.passed)], ['Barriers jumped', nf(st.pass_low)], ['Bars slid under', nf(st.pass_bar)], ['Walls dodged', nf(st.pass_wall)]]],
+      ['Obstacles passed', [['All obstacles', nf(st.passed)], ['Barriers jumped', nf(st.pass_low)], ['Bars slid under', nf(st.pass_bar)], ['Walls dodged', nf(st.pass_wall)], ['Pits leapt', nf(st.pass_pit)], ['Laser gates passed', nf(st.pass_gate)], ['Sweepers passed', nf(st.pass_slider)], ['Ramps launched', nf(st.ramps)], ['Boost strips', nf(st.boosts)], ['Power-ups grabbed', nf(st.pk_pow)]]],
       ['Progress', [['Levels finished', `${lv} / ${CFG.levels}`], ['Level stars', `${stars} / ${CFG.levels * 3}`], ['Level finishes (all)', nf(st.levelsDone)], ['Achievements', `${save.ach.length} / ${total}`]]],
       ['Pickups', [['Sleds picked up', nf(st.pk_sled)], ['Wings picked up', nf(st.pk_wings)], ['Buggies picked up', nf(st.pk_car)], ['Obstacles smashed', nf(st.smash)], ['Gems found', nf(st.gems)], ['Items bought', nf(st.items)]].concat(REALMS.map((R, k) => [TOKN[k][1], nf(st['tok_' + R.id])]))],
       ['Endless starts', Object.keys(STARTS).map(k => [STARTS[k].label, nf(st['start_' + k])])]
@@ -804,7 +967,7 @@
   $('bStats').onclick = showStats; $('statsBack').onclick = showMenu;
   $('bAch').onclick = () => showAch(); $('achBack').onclick = showMenu;
   $('bEndless').onclick = () => startRun('endless', 0);
-  $('bLevels').onclick = showLevels; $('lvBack').onclick = showMenu; $('bUpg').onclick = showUpg; $('upBack').onclick = showMenu;
+  $('bLevels').onclick = () => toast('Levels are coming soon', 'Endless comes first'); $('lvBack').onclick = showMenu; $('bUpg').onclick = showUpg; $('upBack').onclick = showMenu;
   $('bSound').onclick = () => { save.mute = !save.mute; persist(); snd(); if (!save.mute) sfx.coin(); };
   $('retry').onclick = () => startRun(); $('next').onclick = () => startRun('level', S.lvl + 1);
   $('toLevels').onclick = showLevels; $('tomenu').onclick = showMenu;
@@ -819,8 +982,14 @@
     if (save.gliders <= 0) { toast('No gliders left', 'Buy more in the store'); return; }
     save.gliders--; persist(); bump('gliders'); startVeh('wings');
   }
+  function startPow(t) {
+    const P = POW[t]; bump('pk_pow'); bump('pk_' + t); sfx.ach();
+    if (t === 'shield') { S.shield++; showBanner('Shield +1', S.shield + ' in reserve'); return; }
+    S.pw[t] = P.dur + (t === 'dash' ? 0 : 1.5 * upLv('vtime')); showBanner(P.name + '!', Math.round(S.pw[t]) + ' seconds');
+  }
   function startVeh(type) {
     if (type === 'ride') return startRide();
+    bump('pk_veh');
     const dur = 12 + 2 * upLv('vtime'); S.veh = { type, t: dur, max: dur }; S.wingIt = type === 'wings' ? pickWing() : null; S.grace = 0; S.slide = 0; bump('pk_' + type); sfx.ach();
     showBanner(VEH[type].name + '!', Math.round(dur) + ' seconds');
     if (type === 'wings') spawnAirTrail(dur);
@@ -869,11 +1038,12 @@
     if (S.mode === 'dead') { S.deadT += dt; S.speed = Math.max(0, S.speed - 40 * dt); S.dist += S.speed * dt; if (S.deadT > 0.7 && $('over').classList.contains('hidden')) showOver(); return; }
     if (S.mode === 'finish') { S.finT += dt; S.speed = Math.max(0, S.speed - 9 * dt); S.dist += S.speed * dt; S.camX += (S.px * 0.55 - S.camX) * Math.min(1, dt * 6); S.px += (0 - S.px) * Math.min(1, dt * 3); if (S.finT > 1.5 && $('over').classList.contains('hidden')) showOver(); return; }
 
+    S.mg += ((S.kind === 'endless' && REALMS[S.curR].moon ? 1 : 0) - S.mg) * Math.min(1, dt * 2);
     S.speed = baseSpeed(S.dist);
     S.vm += ((S.veh ? (S.veh.mul || VEH[S.veh.type].mul) : 0.9) - S.vm) * Math.min(1, dt * 3);
     ensureTrack(S.dist + 300);
     const slope = sm(TR.sigma, S.dist);
-    S.vel = S.speed * clamp(1 - CFG.hillSpeedK * slope, 0.75, 1.3) * startMul() * (S.zapT > 0 ? 0.55 : 1) * S.vm;
+    S.vel = S.speed * clamp(1 - CFG.hillSpeedK * slope, 0.75, 1.3) * startMul() * (S.zapT > 0 ? 0.55 : 1) * S.vm * (S.pw.dash > 0 ? 1.45 : 1) * (S.boostT > 0 ? 1.28 : 1) * (1 - 0.22 * S.mg);
     if (S.kind === 'level' && S.energy <= 0 && !S.veh && !(S.start && !S.start.done && S.start.aim)) {                 // out of energy: you slow down and stop
       if (S.starveT <= 0) showBanner('Out of energy!', 'Grab coins to refuel');
       S.starveT += dt; S.vel *= Math.max(0, 1 - S.starveT * 0.7); if (S.starveT > 1.0 && S.vel < 2) { die({ type: 'energy' }); return; }
@@ -884,21 +1054,26 @@
 
     const tx = LANES[S.laneIdx]; S.px += (tx - S.px) * Math.min(1, dt * 14);
     S.camX += (S.px * 0.55 - S.camX) * Math.min(1, dt * 6);
-    if (S.py > 0 || S.vy > 0) { S.vy -= CFG.gravity * dt; S.py += S.vy * dt; if (S.py <= 0) { S.py = 0; S.vy = 0; S.squash = 1; } }
+    if (S.py > 0 || S.vy > 0) { S.vy -= CFG.gravity * (1 - 0.5 * S.mg) * dt; S.py += S.vy * dt; if (S.py <= 0) { S.py = 0; S.vy = 0; S.squash = 1; } }
     S.squash = Math.max(0, S.squash - dt * 5);
     if (S.veh) {
       if (S.veh.ride) S.veh.t = (S.veh.len - (S.dist - S.veh.d0)) / S.veh.len; else S.veh.t -= dt; if (S.veh.type === 'wings') { S.py += (3.5 + 0.12 * Math.sin(S.t * 3) - S.py) * Math.min(1, dt * 4); S.vy = 0; S.slide = 0; }
       if (S.veh.t <= 0) endVeh(false);
     }
+    for (const k in S.pw) if (S.pw[k] > 0) { S.pw[k] = Math.max(0, S.pw[k] - dt); if (S.pw[k] === 0 && k === 'dash') S.grace = Math.max(S.grace, 0.9); }
+    S.boostT = Math.max(0, S.boostT - dt);
     S.grace = Math.max(0, S.grace - dt); S.camUp = (S.camUp || 0) + (((S.veh && S.veh.type === 'wings') ? 1.7 : 0) - (S.camUp || 0)) * Math.min(1, dt * 2.5);
     if (S.slide > 0) S.slide = Math.max(0, S.slide - dt);
     stepStart(dt);
     S.tacc += dt; if (S.tacc >= 1) { const n = Math.floor(S.tacc); S.tacc -= n; bump('time', n); }
 
     if (S.kind === 'endless') {
-      const ri = realmAt(S.dist);
-      if (ri !== S.to) { S.from = S.to; S.to = ri; S.tr = 0; S.wxNext = pickWeather(ri); showBanner(REALMS[ri].name); }
-      S.tr = Math.min(1, S.tr + dt / 2.2);
+      ensureSegs(S.dist + 1500);
+      const i = segIdx(S.dist), sg = S.segs[i], ri = sg.r;
+      if (ri !== S.curR) { S.curR = ri; S.wxNext = pickWeather(ri); showBanner(REALMS[ri].name, REALMS[ri].moon ? 'Low gravity' : borderName(S.segs[i - 1].r, ri)); bump('biomes'); }
+      if (i > 0 && S.dist < sg.start + BZ) { S.from = S.segs[i - 1].r; S.to = ri; S.tr = clamp((S.dist - (sg.start - BZ)) / (2 * BZ), 0, 1); }
+      else if (S.dist > sg.end - BZ) { S.from = ri; S.to = S.segs[i + 1].r; S.tr = clamp((S.dist - (sg.end - BZ)) / (2 * BZ), 0, 1); }
+      else { S.from = S.to = ri; S.tr = 1; }
     }
 
     spawnAhead();
@@ -911,8 +1086,20 @@
       if (!o.passed && o.z + d.dep < S.dist - CFG.halfZ) { o.passed = true; bump('passed'); bump('pass_' + o.type); }
       if (o.z > S.dist + CFG.halfZ || o.z + d.dep < Math.min(S.dist, S.prev) - CFG.halfZ) continue;
       if (Math.abs(o.x - S.px) > d.w / 2 + CFG.halfX * 0.55) continue;
+      if (o.type === 'slider') o.x = o.cx + o.amp * Math.sin(S.t * o.sp + o.ph);
+      if (o.type === 'ramp' || o.type === 'boost') {
+        if (!o.used && Math.abs(o.x - S.px) < 0.5 && !(S.veh && S.veh.type === 'wings')) {
+          o.used = true;
+          if (o.type === 'ramp') { if (S.py < 0.5) { S.vy = 14 * (1 - 0.3 * S.mg); S.py = 0.03; S.slide = 0; sfx.jump(); bump('ramps'); } }
+          else { S.boostT = 3.2; sfx.ach(); bump('boosts'); showBanner('Boost!', 'Hold on'); }
+        }
+        continue;
+      }
+      if (o.type === 'gate' && !gateOn(o)) continue;
+      if (o.type === 'pit' && (S.veh || S.pw.dash > 0)) continue;
       if (bot < d.y1 - 0.02 && top > d.y0 + 0.02) {
         if (S.grace > 0 || (S.veh && S.veh.type === 'wings')) continue;
+        if (S.pw.dash > 0) { o.z = -1e6; o.passed = true; S.shake = 0.3; sfx.crash(); bump('smash'); continue; }
         if (S.veh && S.veh.type === 'car') { o.z = -1e6; o.passed = true; S.shake = 0.3; sfx.crash(); bump('smash'); continue; }
         if (S.veh) { endVeh(true); o.z = -1e6; o.passed = true; continue; }
         if (S.shield > 0) { S.shield--; o.z = -1e6; o.passed = true; S.flash = 0.5; S.shake = 0.4; sfx.crash(); showBanner('Shield used', S.shield + ' left'); continue; }
@@ -920,12 +1107,12 @@
       }
     }
     for (const c of S.gold) {
-      const fly = S.veh && S.veh.type === 'wings', mg = fly ? 0 : S.mag || 0, rz = 0.6 + 0.5 * mg;      // wings: no magnet, you steer to the trail; magnet reach never covers a whole lane over
+      const fly = S.veh && S.veh.type === 'wings', mg = fly ? 0 : Math.max(S.mag || 0, S.pw.magnet > 0 ? 4 : 0), rz = 0.6 + 0.5 * mg;      // wings: no magnet, you steer to the trail; magnet reach never covers a whole lane over
       if (c.got || c.z > S.dist + rz || c.z < S.prev - rz || Math.abs(c.x - S.px) > Math.min(0.55 + 0.12 * mg, 0.85) - (fly ? 0.05 : 0)) continue;
       if (fly ? !c.air : false) continue;
-      if (c.y >= bot - 0.35 - 0.25 * mg && c.y <= top + 0.35 + 0.25 * mg) { c.got = true; S.coins += CFG.coinValue; if (S.kind === 'level') S.energy += 1.5; if (c.air) S.airCoins++; sfx.coin(); bump('coins'); }
+      if (c.y >= bot - 0.35 - 0.25 * mg && c.y <= top + 0.35 + 0.25 * mg) { c.got = true; S.coins += CFG.coinValue * (S.pw.x2 > 0 ? 2 : 1); if (S.kind === 'level') S.energy += 1.5; if (c.air) S.airCoins++; sfx.coin(); bump('coins'); }
     }
-    for (const p of S.picks) if (!p.got && p.z <= S.dist + 0.9 && p.z >= S.prev - 0.9 && Math.abs(p.x - S.px) < 0.7 && S.py < 1.8) { p.got = true; startVeh(p.type); }
+    for (const p of S.picks) if (!p.got && p.z <= S.dist + 0.9 && p.z >= S.prev - 0.9 && Math.abs(p.x - S.px) < 0.7 && S.py < 1.8) { p.got = true; POW[p.type] ? startPow(p.type) : startVeh(p.type); }
     for (const t of S.toks) {
       if (t.got || t.z > S.dist + 0.9 || t.z < S.prev - 0.9 || Math.abs(t.x - S.px) > 0.7 || Math.abs((t.y || 0.8) - (S.py + 0.55 - (S.slide > 0 ? 0.25 : 0))) > 0.8) continue;
       t.got = true;
@@ -936,7 +1123,7 @@
     S.picks = S.picks.filter(p => p.z > S.dist - 10); S.toks = S.toks.filter(t => t.z > S.dist - 10);
     for (const c of S.clouds) if (!c.hit && c.z <= S.dist + 1.4 && c.z >= S.prev - 1.4 && Math.abs(c.x - S.px) < 1.0 && Math.abs(c.y - (S.py + 0.6)) < 1.0) { c.hit = true; zap(c); }
     if (S.clouds.length) S.clouds = S.clouds.filter(c => c.z > S.dist - 10);
-    S.achT += dt; if (S.achT > 1) { S.achT = 0; checkAch(); }
+    S.achT += dt; if (S.achT > 1) { S.achT = 0; checkAch(); checkMissions(); }
     if (S.kind === 'level') { $('bar').style.width = Math.min(100, S.dist / S.len * 100).toFixed(1) + '%'; if (S.dist >= S.len) finishLevel(); }
     const dEl = $('distv'), cEl = $('coinv'), dTxt = S.kind === 'level' ? 'Level ' + S.lvl : Math.floor(S.dist) + ' m', cTxt = String(S.coins);
     if (dEl.textContent !== dTxt) dEl.textContent = dTxt;
@@ -947,6 +1134,7 @@
     const lvm = S.kind === 'level'; $('hud').classList.toggle('lv', lvm); $('enc').classList.toggle('hidden', !lvm);
     if (lvm) { const f = clamp(S.energy / (S.eMax || 1), 0, 1); $('enf').style.width = (f * 100).toFixed(0) + '%'; $('enc').classList.toggle('low', f < 0.15); }
     const aim = !!(S.start && S.start.aim); $('lm').classList.toggle('hidden', !aim); if (aim) { $('lmf').style.width = (S.start.p * 100).toFixed(0) + '%'; $('lmn').textContent = GEAR[0].tools[S.start.tool]; }
+    { const act2 = Object.keys(S.pw).filter(k => S.pw[k] > 0), key = act2.map(k => k + Math.ceil(S.pw[k])).join(','); if (key !== S._pk) { S._pk = key; $('pwr').innerHTML = act2.map(k => `<div class="chip${S.pw[k] < 3 ? ' low' : ''}" style="--pc:${css(POW[k].col)}">${IC(POW[k].icon, k === 'x2' ? 'gold' : '')}<b>${Math.ceil(S.pw[k])}s</b></div>`).join(''); } }
     $('glc').classList.toggle('hidden', !(save.gliders > 0 && !S.veh)); if (save.gliders > 0) $('glv').textContent = save.gliders;
     $('vehc').classList.toggle('hidden', !S.veh); if (S.veh) { $('vehU').setAttribute('href', '#i-' + (S.veh.type === 'car' ? 'car' : S.veh.type)); $('vfill').style.width = (S.veh.t / S.veh.max * 100).toFixed(0) + '%'; $('vehc').classList.toggle('low', S.veh.t < 3); }
     const kmh = Math.round(S.vel * 4), sp = $('spv');
@@ -1012,6 +1200,57 @@
         glow(0, 0.8, 1.3, [90, 235, 205], 0.18 * pulse + 0.06);
         const cc = [[90, 235, 205], [150, 130, 255], [90, 235, 205]], hh = [1.7, 1.15, 0.9], xx = [0, -0.4, 0.38];
         for (let i = 0; i < 3; i++) { const x = xx[i], h = hh[i], w = 0.16 + 0.04 * i; T([x - w, 0, x - w * 0.6, h * 0.8, x, h, x, 0], cc[i], 1.15); T([x, 0, x, h, x + w * 0.6, h * 0.8, x + w, 0], cc[i], 0.8); }
+        break;
+      }
+      /* ---- Moon Basin & Cosmic Drift ---- */
+      case 'crater': ell(0, 0, 1.6, 0.3, [58, 58, 70], 1, 0.75); ell(0, 0.02, 1.35, 0.22, [34, 34, 44], 1, 0.8); ell(0, 0.03, 1.7, 0.33, [190, 190, 206], 1, 0.12); break;
+      case 'moonrock':
+        T([-0.6, 0, -0.35, 0.6, 0.1, 0.8, 0.5, 0.35, 0.65, 0], [128, 128, 142], 1); T([-0.35, 0.6, 0.1, 0.8, 0.0, 0.3], [170, 170, 186], 1, 0.7); T([0.1, 0.8, 0.5, 0.35, 0.65, 0, 0.1, 0], [92, 92, 106], 0.9);
+        T([0.55, 0, 0.7, 0.3, 1.0, 0.15, 1.1, 0], [118, 118, 132], 1); break;
+      case 'lander':
+        for (const sd of [-1, 1]) { T([sd * 0.35, 0.55, sd * 0.45, 0.55, sd * 0.95, 0.02, sd * 0.85, 0.0], [190, 190, 200], 1); circ(sd * 0.9, 0.03, 0.12, [160, 160, 172], 1); }
+        T([-0.55, 0.55, 0.55, 0.55, 0.5, 1.2, -0.5, 1.2], [232, 196, 92], 1); T([0, 0.55, 0.55, 0.55, 0.5, 1.2, 0, 1.2], [200, 164, 70], 0.9); T([-0.4, 1.2, 0.4, 1.2, 0.25, 1.6, -0.25, 1.6], [226, 226, 236], 1); T([-0.18, 0.78, 0.18, 0.78, 0.18, 1.0, -0.18, 1.0], [40, 50, 74], 1); break;
+      case 'flagpole':
+        T([-0.03, 0, 0.03, 0, 0.03, 2.1, -0.03, 2.1], [226, 226, 236], 1); T([0.03, 2.05, 0.75 + sway, 2.0, 0.75 + sway, 1.5, 0.03, 1.55], [240, 240, 250], 1); T([0.03, 2.05, 0.3, 2.04, 0.3, 1.78, 0.03, 1.8], [60, 80, 200], 1); T([0.3, 1.9, 0.75 + sway, 1.86, 0.75 + sway, 1.78, 0.3, 1.82], [220, 60, 60], 1); break;
+      case 'dish':
+        T([-0.08, 0, 0.08, 0, 0.05, 0.9, -0.05, 0.9], [190, 190, 204], 1); T([-0.7, 1.5, -0.3, 0.95, 0.3, 0.95, 0.7, 1.5, 0.3, 1.15, -0.3, 1.15], [226, 226, 238], 1); T([-0.3, 1.15, 0.3, 1.15, 0.7, 1.5, 0.3, 1.3, -0.3, 1.3], [150, 150, 168], 0.9);
+        circ(0, 1.75, 0.07, [255, 80, 80], 1, 0.6 + 0.4 * pulse); break;
+      case 'asteroid': {
+        const by = 1.7 + 0.18 * Math.sin(t * 0.8 + ph);
+        T([-0.7, by - 0.2, -0.35, by + 0.55, 0.3, by + 0.6, 0.75, by + 0.05, 0.35, by - 0.5, -0.3, by - 0.55], [112, 100, 124], 1); T([0.3, by + 0.6, 0.75, by + 0.05, 0.35, by - 0.5, 0.0, by], [78, 68, 92], 0.9); T([-0.35, by + 0.55, 0.3, by + 0.6, 0.0, by], [150, 138, 164], 1, 0.7);
+        circ(-0.2, by - 0.1, 0.1, [70, 60, 84], 1); ell(0, 0, 0.5, 0.1, [0, 0, 0], 1, 0.22); break;
+      }
+      case 'planetoid': {
+        const by = 2.4 + 0.2 * Math.sin(t * 0.5 + ph); glow(0, by, 1.8, [150, 100, 255], 0.14);
+        ell(0, by, 1.45, 0.3, [255, 200, 130], 1, 0.35); circ(0, by, 0.85, [110, 80, 220], 1); circ(-0.25, by + 0.25, 0.4, [150, 120, 255], 1, 0.55); ell(0, by, 1.45, 0.3, [255, 200, 130], 1, 0.0);
+        ctx.strokeStyle = css([255, 210, 140], 1, 0.8); ctx.lineWidth = Math.max(1, s * 0.06); ctx.beginPath(); ctx.ellipse(gx, gy - by * s, 1.45 * s, 0.3 * s, 0, 0, Math.PI); ctx.stroke(); break;
+      }
+      case 'satellite': {
+        const by = 1.8 + 0.12 * Math.sin(t * 0.9 + ph), rot = Math.sin(t * 0.4 + ph) * 0.1;
+        T([-0.25, by - 0.25, 0.25, by - 0.25, 0.25, by + 0.25, -0.25, by + 0.25], [220, 220, 232], 1); for (const sd of [-1, 1]) { T([sd * 0.3, by - 0.2 + rot, sd * 1.2, by - 0.25 + rot, sd * 1.2, by + 0.25 + rot, sd * 0.3, by + 0.2 + rot], [50, 90, 220], 1); T([sd * 0.3, by - 0.02, sd * 1.2, by - 0.02 + rot, sd * 1.2, by + 0.02 + rot, sd * 0.3, by + 0.02], [140, 180, 255], 1); }
+        T([-0.02, by + 0.25, 0.02, by + 0.25, 0.02, by + 0.6, -0.02, by + 0.6], [230, 230, 240], 1); circ(0, by + 0.65, 0.09, [255, 90, 90], 1, 0.5 + 0.5 * pulse); break;
+      }
+      /* ---- Magma Fields ---- */
+      case 'cone': {
+        glow(0, 2.6, 2.2, [255, 110, 40], 0.12 + 0.05 * pulse);
+        T([-1.6, 0, -0.3, 3.3, 0.3, 3.3, 1.6, 0], [58, 40, 46], 0.95); T([0, 0, 0.3, 3.3, 1.6, 0], [58, 40, 46], 0.75); T([-0.3, 3.3, 0.3, 3.3, 0.12, 3.7, -0.12, 3.7], [255, 120, 40], 1.1);
+        T([-0.12, 3.7, 0.12, 3.7, 0.02 + sway * 0.4, 4.6, -0.05, 4.4], [90, 80, 90], 0.8, 0.5);
+        T([-0.05, 3.3, 0.05, 3.3, 0.16, 1.6, 0.02, 1.4], [255, 110, 40], 1, 0.7);
+        break;
+      }
+      case 'vent': {
+        T([-0.45, 0, -0.18, 0.7, 0.18, 0.7, 0.45, 0], [64, 46, 54], 1); T([0, 0, 0.18, 0.7, 0.45, 0], [64, 46, 54], 0.8); glow(0, 0.75, 0.8, [255, 120, 40], 0.22 + 0.08 * pulse);
+        for (let i = 0; i < 3; i++) { const f = (t * 0.5 + i / 3 + ph) % 1; circ(sway * f * 2, 0.8 + f * 2.2, 0.2 + f * 0.4, [160, 150, 156], 1, 0.35 * (1 - f)); }
+        break;
+      }
+      case 'obsid': {
+        const hh = [1.9, 1.2, 1.45], xx = [0, -0.5, 0.48];
+        for (let i = 0; i < 3; i++) { const x = xx[i], h = hh[i], w = 0.2 + 0.03 * i; T([x - w, 0, x - w * 0.5, h * 0.85, x, h, x, 0], [44, 36, 58], 1.05); T([x, 0, x, h, x + w * 0.5, h * 0.85, x + w, 0], [26, 20, 36], 0.9); T([x - w, 0, x - w * 0.5, h * 0.85, x - w * 0.35, h * 0.85, x - w * 0.8, 0], [255, 120, 40], 1, 0.35); }
+        break;
+      }
+      case 'lavapool': {
+        ell(0, 0, 1.4, 0.22, [30, 20, 24], 1, 0.7); ell(0, 0.01, 1.25, 0.18, [255, 100, 30], 1, 0.85 + 0.1 * Math.sin(t * 2 + ph)); ell(0.15, 0.02, 0.6, 0.09, [255, 200, 90], 1, 0.7);
+        glow(0, 0.2, 1.6, [255, 110, 40], 0.14);
         break;
       }
       /* ---- Mire Marsh ---- */
@@ -1348,17 +1587,26 @@
     if (sh < 0.35 && sq > 0.3) { ctx.fillStyle = `rgba(255,255,255,${(0.85 * Math.sin(sh / 0.35 * Math.PI)).toFixed(2)})`; ctx.beginPath(); ctx.ellipse(fx - r * sq * 0.35, gy - r * 0.42, r * sq * 0.16, r * 0.26, -0.5, 0, 7); ctx.fill(); }
     ctx.globalAlpha = 1;
   }
+  function powGlyph(t, gx, gy, r) {
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#fff'; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    if (t === 'magnet') { ctx.lineWidth = r * 0.3; ctx.beginPath(); ctx.moveTo(gx - r * 0.42, gy + r * 0.42); ctx.lineTo(gx - r * 0.42, gy - r * 0.02); ctx.arc(gx, gy - r * 0.02, r * 0.42, Math.PI, 0); ctx.lineTo(gx + r * 0.42, gy + r * 0.42); ctx.stroke(); }
+    else if (t === 'x2') { ctx.font = `900 ${(r * 1.0).toFixed(1)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('x2', gx, gy + r * 0.04); }
+    else if (t === 'boots') { ctx.lineWidth = r * 0.22; for (const o of [-0.22, 0.2]) { ctx.beginPath(); ctx.moveTo(gx - r * 0.42, gy + r * (o + 0.28)); ctx.lineTo(gx, gy + r * (o - 0.1)); ctx.lineTo(gx + r * 0.42, gy + r * (o + 0.28)); ctx.stroke(); } }
+    else if (t === 'dash') poly([gx + r * 0.12, gy - r * 0.62, gx - r * 0.4, gy + r * 0.1, gx - r * 0.04, gy + r * 0.1, gx - r * 0.16, gy + r * 0.62, gx + r * 0.42, gy - r * 0.14, gx + r * 0.04, gy - r * 0.14], '#fff');
+    else poly([gx, gy - r * 0.55, gx + r * 0.48, gy - r * 0.32, gx + r * 0.42, gy + r * 0.12, gx, gy + r * 0.6, gx - r * 0.42, gy + r * 0.12, gx - r * 0.48, gy - r * 0.32], '#fff');
+  }
   function drawPick(p) {
     const d = dOf(p.z); if (d < 1.2 || d > CFG.playerD + CFG.viewFar) return;
     const s = K / d, gx = PX(p.x, d, ox(p.z)), by = PY(0, d, oe(p.z)), bob = 0.85 + 0.12 * Math.sin(S.t * 3 + p.z), gy = PY(bob, d, oe(p.z));
-    const col = { sled: [255, 107, 74], wings: [120, 200, 255], car: [255, 205, 60], ride: RIDE_COL[gearTier(2)] }[p.type], r = 0.5 * s;
+    const col = { sled: [255, 107, 74], wings: [120, 200, 255], car: [255, 205, 60], ride: RIDE_COL[gearTier(2)] }[p.type] || (POW[p.type] && POW[p.type].col), r = 0.5 * s;
     ctx.globalAlpha = fogA(d);
     ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(gx, by, 0.38 * s, 0.09 * s, 0, 0, 7); ctx.fill();
     const g = ctx.createRadialGradient(gx, gy, r * 0.4, gx, gy, r * 1.7); g.addColorStop(0, css(col, 1, 0.45)); g.addColorStop(1, css(col, 1, 0)); ctx.fillStyle = g; ctx.fillRect(gx - r * 1.8, gy - r * 1.8, r * 3.6, r * 3.6);
     ctx.fillStyle = css(col, 0.7); ctx.beginPath(); ctx.arc(gx, gy, r, 0, 7); ctx.fill(); ctx.fillStyle = css(col); ctx.beginPath(); ctx.arc(gx, gy - r * 0.05, r * 0.86, 0, 7); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.ellipse(gx - r * 0.3, gy - r * 0.4, r * 0.3, r * 0.17, -0.5, 0, 7); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1, r * 0.12); ctx.lineJoin = 'round';
-    if (p.type === 'wings') { for (const sd of [-1, 1]) poly([gx + sd * r * 0.12, gy + r * 0.2, gx + sd * r * 0.7, gy - r * 0.45, gx + sd * r * 0.62, gy + r * 0.05, gx + sd * r * 0.3, gy + r * 0.36], '#fff'); }
+    if (POW[p.type]) powGlyph(p.type, gx, gy, r);
+    else if (p.type === 'wings') { for (const sd of [-1, 1]) poly([gx + sd * r * 0.12, gy + r * 0.2, gx + sd * r * 0.7, gy - r * 0.45, gx + sd * r * 0.62, gy + r * 0.05, gx + sd * r * 0.3, gy + r * 0.36], '#fff'); }
     else if (p.type === 'sled') { poly([gx - r * 0.55, gy + r * 0.2, gx + r * 0.55, gy + r * 0.2, gx + r * 0.42, gy - r * 0.1, gx - r * 0.42, gy - r * 0.1], '#fff'); ctx.beginPath(); ctx.moveTo(gx - r * 0.6, gy + r * 0.38); ctx.lineTo(gx + r * 0.6, gy + r * 0.38); ctx.stroke(); }
     else { poly([gx - r * 0.58, gy + r * 0.2, gx + r * 0.58, gy + r * 0.2, gx + r * 0.46, gy - r * 0.15, gx + r * 0.2, gy - r * 0.15, gx + r * 0.1, gy - r * 0.4, gx - r * 0.25, gy - r * 0.4, gx - r * 0.34, gy - r * 0.15, gx - r * 0.5, gy - r * 0.15], '#fff'); ctx.fillStyle = css(col, 0.7); for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(gx + sx * r * 0.32, gy + r * 0.26, r * 0.14, 0, 7); ctx.fill(); } }
     ctx.globalAlpha = 1;
@@ -1402,7 +1650,95 @@
     ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(b.pts[0], b.pts[1]); for (let i = 2; i < b.pts.length; i += 2) ctx.lineTo(b.pts[i], b.pts[i + 1]);
     ctx.strokeStyle = `rgba(150,200,255,${(0.4 * a).toFixed(2)})`; ctx.lineWidth = 11; ctx.stroke(); ctx.strokeStyle = `rgba(255,255,255,${a.toFixed(2)})`; ctx.lineWidth = 3; ctx.stroke();
   }
+  function g3(x, y, z) { const d = Math.max(dOf(z), 0.8); return [PX(x, d, ox(z)), PY(y, d, oe(z))]; }
+  function quadY(xa, xb, y, za, zb, fill) { poly([...g3(xa, y, za), ...g3(xb, y, za), ...g3(xb, y, zb), ...g3(xa, y, zb)], fill); }
+  function drawSpecial(o, C) {
+    const t = OB[o.type], zn = o.z, zf = o.z + t.dep, dn = dOf(zn); if (dOf(zf) < 1 || dn > CFG.playerD + CFG.viewFar) return;
+    ctx.globalAlpha = fogA(dn); const x0 = o.x - t.w / 2, x1 = o.x + t.w / 2;
+    const rid = REALMS[realmAt(o.z)].id;
+    if (o.type === 'pit' && rid === 'cosmic') {                                       // black hole
+      const zc = zn + 1.2, rx = 0.62, rz = 1.25, ring = (k, a, f) => { const pts = []; for (let i = 0; i < 22; i++) { const q = i / 22 * 6.2832; pts.push(...g3(o.x + Math.cos(q) * rx * k, 0, zc + Math.sin(q) * rz * k)); } return pts; };
+      poly(ring(1.25), 'rgba(190,110,255,.28)'); poly(ring(1.0), 'rgba(255,170,90,.45)'); poly(ring(0.82), 'rgb(3,1,10)'); poly(ring(0.5), 'rgb(0,0,0)');
+      ctx.strokeStyle = 'rgba(210,150,255,.8)'; ctx.lineWidth = Math.max(1, K / Math.max(dn, 1) * 0.04); for (let k = 0; k < 5; k++) { const a0 = S.t * 2.2 + k * 1.2566, pts = []; for (let i = 0; i < 7; i++) { const q = a0 + i * 0.28, rr2 = 1.15 - i * 0.1; pts.push(g3(o.x + Math.cos(q) * rx * rr2, 0, zc + Math.sin(q) * rz * rr2)); } ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); }
+    } else if (o.type === 'pit' && rid === 'moon') {                                    // crater
+      const zc = zn + 1.2, rx = 0.62, rz = 1.25, ring = k => { const pts = []; for (let i = 0; i < 20; i++) { const q = i / 20 * 6.2832; pts.push(...g3(o.x + Math.cos(q) * rx * k, 0, zc + Math.sin(q) * rz * k)); } return pts; };
+      poly(ring(1.3), 'rgba(200,200,216,.65)'); poly(ring(1.05), 'rgb(70,70,84)'); poly(ring(0.85), 'rgb(32,32,42)'); poly(ring(0.55), 'rgb(16,16,24)');
+    } else if (o.type === 'slider' && (rid === 'moon' || rid === 'cosmic')) {
+      quadY(-1.5, 1.5, 0, zn - 0.1, zf + 0.1, 'rgba(0,0,0,.2)'); const fp = (x, y) => g3(x, y, zn), cxo = o.x;
+      if (rid === 'moon') {                                                             // lunar robot
+        box(x0 + 0.05, x0 + 0.27, 0, 0.45, zn, zf, [40, 42, 54]); box(x1 - 0.27, x1 - 0.05, 0, 0.45, zn, zf, [40, 42, 54]); box(x0, x1, 0.4, 1.25, zn, zf, [214, 218, 232]); box(x0 + 0.12, x1 - 0.12, 1.25, 1.75, zn, zf, [190, 196, 214]);
+        poly([...fp(x0 + 0.2, 1.38), ...fp(x1 - 0.2, 1.38), ...fp(x1 - 0.2, 1.62), ...fp(x0 + 0.2, 1.62)], 'rgb(30,40,70)'); poly([...fp(cxo - 0.1, 0.7), ...fp(cxo + 0.1, 0.7), ...fp(cxo + 0.1, 0.9), ...fp(cxo - 0.1, 0.9)], css([255, 90, 80], 1, 0.6 + 0.4 * Math.sin(S.t * 6)));
+        box(cxo - 0.03, cxo + 0.03, 1.75, 2.0, zn, zf, [230, 230, 240]);
+      } else {                                                                          // spaceship
+        const b = [130, 100, 255]; box(x0, x1, 0.5, 1.45, zn, zf, b); box(x0 + 0.15, x1 - 0.15, 1.45, 1.9, zn, zf, [122, 230, 255]); box(x0 + 0.22, x0 + 0.38, 0.1, 0.5, zn, zf, [255, 160, 70]); box(x1 - 0.38, x1 - 0.22, 0.1, 0.5, zn, zf, [255, 160, 70]);
+        poly([...fp(x0 + 0.05, 0.9), ...fp(x1 - 0.05, 0.9), ...fp(x1 - 0.05, 0.98), ...fp(x0 + 0.05, 0.98)], 'rgba(255,255,255,.6)'); const gg = fp(cxo, 0.12), dd = Math.max(dn, 0.8), s3 = K / dd; const gr = ctx.createRadialGradient(gg[0], gg[1], 1, gg[0], gg[1], s3 * 0.5); gr.addColorStop(0, 'rgba(255,170,80,.7)'); gr.addColorStop(1, 'rgba(255,170,80,0)'); ctx.fillStyle = gr; ctx.fillRect(gg[0] - s3 * 0.5, gg[1] - s3 * 0.5, s3, s3);
+      }
+    } else if (o.type === 'pit') {
+      quadY(x0 - 0.07, x1 + 0.07, 0, zn - 0.15, zf + 0.15, css(C.bar, 0.8)); quadY(x0, x1, 0, zn, zf, '#090b12'); quadY(x0 + 0.05, x1 - 0.05, 0, zf - 0.7, zf, 'rgba(60,70,100,.55)');
+      for (let k = 0; k < 4; k++) quadY(x0 + k * (x1 - x0) / 4, x0 + (k + 0.5) * (x1 - x0) / 4, 0, zn - 0.15, zn, 'rgba(20,24,38,.7)');
+    } else if (o.type === 'ramp') {
+      const hR = 0.95, A = g3(x0, 0, zn), B = g3(x1, 0, zn), Cc = g3(x1, hR, zf), D = g3(x0, hR, zf), colr = [255, 205, 70];
+      if (x0 + ox(zn) > S.camX) poly([...A, ...g3(x0, hR, zf), ...g3(x0, 0, zf)], css(colr, 0.62)); if (x1 + ox(zn) < S.camX) poly([...B, ...Cc, ...g3(x1, 0, zf)], css(colr, 0.62));
+      poly([...A, ...B, ...Cc, ...D], css(colr, 1));
+      for (let k = 0; k < 3; k++) { const za = zn + 0.3 + k * 0.6, zb = za + 0.26, ya = hR * (za - zn) / t.dep, yb = hR * (zb - zn) / t.dep, xc = o.x; poly([...g3(x0 + 0.1, ya, za), ...g3(xc, ya + 0.1, za + 0.2), ...g3(x1 - 0.1, ya, za), ...g3(x1 - 0.1, yb, zb), ...g3(xc, yb + 0.1, zb + 0.2), ...g3(x0 + 0.1, yb, zb)], 'rgba(120,70,10,.55)'); }
+      poly([...D, ...Cc, ...g3(x1, hR + 0.06, zf), ...g3(x0, hR + 0.06, zf)], 'rgba(255,255,255,.55)');
+    } else if (o.type === 'boost') {
+      quadY(x0, x1, 0.01, zn, zf, 'rgba(40,200,255,.4)'); quadY(x0, x0 + 0.06, 0.01, zn, zf, 'rgba(180,240,255,.9)'); quadY(x1 - 0.06, x1, 0.01, zn, zf, 'rgba(180,240,255,.9)');
+      for (let k = 0; k < 3; k++) { const f = (S.t * 1.6 + k / 3) % 1, za = zn + f * (t.dep - 0.8), xc = o.x; poly([...g3(x0 + 0.12, 0.02, za), ...g3(xc, 0.02, za + 0.55), ...g3(x1 - 0.12, 0.02, za), ...g3(x1 - 0.12, 0.02, za + 0.22), ...g3(xc, 0.02, za + 0.77), ...g3(x0 + 0.12, 0.02, za + 0.22)], `rgba(255,255,255,${(0.9 * Math.sin(f * Math.PI)).toFixed(2)})`); }
+    } else if (o.type === 'gate') {
+      const on = gateOn(o), nd = Math.max(dn, 0.8), on0 = ox(zn), en = oe(zn), fp = (x, y) => g3(x, y, zn), pole = [255, 80, 100];
+      box(x0 - 0.02, x0 + 0.1, 0, 2.1, zn, zn + 0.3, C.wall); box(x1 - 0.1, x1 + 0.02, 0, 2.1, zn, zn + 0.3, C.wall); box(x0, x1, 2.0, 2.15, zn, zn + 0.3, C.wall);
+      if (on) { poly([...fp(x0 + 0.1, 0.05), ...fp(x1 - 0.1, 0.05), ...fp(x1 - 0.1, 2.0), ...fp(x0 + 0.1, 2.0)], 'rgba(255,60,90,.5)'); for (let k = 0; k < 5; k++) { const y = 0.25 + k * 0.38; poly([...fp(x0 + 0.1, y), ...fp(x1 - 0.1, y), ...fp(x1 - 0.1, y + 0.07), ...fp(x0 + 0.1, y + 0.07)], css(pole, 1.2, 0.95)); } }
+      else { poly([...fp(x0 + 0.1, 0.05), ...fp(x1 - 0.1, 0.05), ...fp(x1 - 0.1, 2.0), ...fp(x0 + 0.1, 2.0)], 'rgba(255,255,255,.07)'); poly([...fp(x0 + 0.1, 1.0), ...fp(x1 - 0.1, 1.0), ...fp(x1 - 0.1, 1.04), ...fp(x0 + 0.1, 1.04)], 'rgba(255,255,255,.25)'); }
+      void nd; void on0; void en;
+    } else {
+      quadY(-1.5, 1.5, 0, zn - 0.1, zf + 0.1, 'rgba(0,0,0,.22)');
+      box(x0, x1, 0, 2.0, zn, zf, C.bar); box(x0, x1, 0, 0.18, zn, zf, C.wall);
+      const fp = (x, y) => g3(x, y, zn); for (let k = 0; k < 3; k++) { const y = 0.5 + k * 0.5; poly([...fp(x0 + 0.05, y), ...fp(x1 - 0.05, y), ...fp(x1 - 0.05, y + 0.14), ...fp(x0 + 0.05, y + 0.14)], 'rgba(255,255,255,.55)'); }
+    }
+    ctx.globalAlpha = 1;
+  }
+  const THEME = {
+    frost: { low: 'iceblock', wall: 'spikesUp', bar: 'icicles' }, ember: { low: 'rockpile', wall: 'cactus', bar: 'arch' }, neon: { wall: 'spikesUp' },
+    cave: { low: 'spikesLow', wall: 'spikesUp', bar: 'stalactite' }, swamp: { low: 'log', wall: 'tree', bar: 'vines' }, city: { low: 'crate', wall: 'bus', bar: 'arch' },
+    waste: { low: 'barrel', wall: 'bus', bar: 'arch' }, forest: { low: 'log', wall: 'tree', bar: 'vines' }, beach: { low: 'rockpile', wall: 'palm', bar: 'arch' },
+    moon: { low: 'rockpile', wall: 'boulder', bar: 'arch' }, cosmic: { low: 'rockpile', wall: 'spikesUp', bar: 'arch' },
+    glade: { low: 'rockpile', wall: 'spikesUp', bar: 'vines' }, volcano: { low: 'rockpile', wall: 'spikesUp', bar: 'arch' }
+  };
+  const lt = (c, f) => [Math.min(255, c[0] * f), Math.min(255, c[1] * f), Math.min(255, c[2] * f)];
+  const ROCKC = { ember: [150, 96, 66], moon: [160, 160, 176], cosmic: [112, 98, 138], beach: [228, 198, 142], glade: [186, 120, 226], volcano: [112, 58, 44], neon: [90, 60, 160] };
+  const SKC = { frost: [172, 226, 250], cave: [74, 92, 112], volcano: [66, 52, 90], cosmic: [136, 92, 250], moon: [214, 214, 228], neon: null, glade: null, ember: [96, 160, 72], swamp: [112, 78, 48], forest: [112, 78, 48], city: [226, 170, 40], waste: [150, 70, 46], beach: [226, 196, 140] };
+  function skinSpikes(o, C, x0, x1, zn, dir, col, hMax, y0) {            // faceted spikes: up from the ground (dir 1) or hanging down (dir -1)
+    const n = 3, w = (x1 - x0) / n * 1.5;
+    for (let i = 0; i < n; i++) {
+      const xc = x0 + (i + 0.5) * (x1 - x0) / n, h = hMax * (i === 1 ? 1 : 0.62 + 0.18 * (i % 2)), yb = dir > 0 ? y0 : y0, yt = dir > 0 ? y0 + h : y0 - h;
+      poly([...g3(xc - w / 2, yb, zn), ...g3(xc, yb, zn), ...g3(xc, yt, zn)], css(col, 1.22)); poly([...g3(xc, yb, zn), ...g3(xc + w / 2, yb, zn), ...g3(xc, yt, zn)], css(col, 0.78));
+    }
+  }
+  function drawSkin(o, C, t, x0, x1, zn, zf, sk, rid) {
+    const base = SKC[rid] || (sk === 'spikesUp' ? C.wall : C.low), rim = rid === 'cave' || rid === 'volcano' || rid === 'cosmic' ? C.line : null, cx1 = (x0 + x1) / 2, fp = (x, y) => g3(x, y, zn);
+    const glowLine = (y) => { if (rim) poly([...fp(x0 + 0.04, y), ...fp(x1 - 0.04, y), ...fp(x1 - 0.04, y + 0.05), ...fp(x0 + 0.04, y + 0.05)], css(rim, 1.3, 0.7)); };
+    if (sk === 'spikesUp') { box(x0, x1, 0, 0.35, zn, zf, base); skinSpikes(o, C, x0, x1, zn, 1, base, 1.65, 0.3); glowLine(0.3); }
+    else if (sk === 'spikesLow') { box(x0, x1, 0, 0.14, zn, zf, base); skinSpikes(o, C, x0, x1, zn, 1, base, 0.5, 0.1); }
+    else if (sk === 'boulder') { const c = ROCKC.moon; box(x0, x1, 0, 1.0, zn, zf, c); box(x0 + 0.06, x1 - 0.12, 1.0, 1.65, zn, zf, lt(c, 1.12)); box(x0 + 0.2, x1 - 0.25, 1.65, 2.0, zn, zf, lt(c, 0.9)); poly([...fp(x0 + 0.1, 0.4), ...fp(x0 + 0.34, 0.4), ...fp(x0 + 0.22, 0.62)], 'rgba(40,40,52,.5)'); }
+    else if (sk === 'iceblock') { box(x0, x1, 0, 0.45, zn, zf, base); box(x0 + 0.08, x1 - 0.2, 0.45, 0.6, zn, zf, lt(base, 1.1)); poly([...fp(x0 + 0.1, 0.4), ...fp(x0 + 0.3, 0.4), ...fp(x0 + 0.2, 0.58)], 'rgba(255,255,255,.7)'); }
+    else if (sk === 'rockpile') { const c = ROCKC[rid] || C.low; box(x0, x1, 0, 0.32, zn, zf, c); box(x0 + 0.04, x0 + 0.5, 0.3, 0.6, zn, zf, lt(c, 1.15)); box(x0 + 0.38, x1 - 0.05, 0.3, 0.52, zn, zf, lt(c, 0.88)); }
+    else if (sk === 'crate') { box(x0, x1, 0, 0.6, zn, zf, base); for (const k of [0, 1]) poly([...fp(x0 + 0.04, k ? 0.56 : 0.04), ...fp(x0 + 0.12, k ? 0.56 : 0.04), ...fp(x1 - 0.04, k ? 0.04 : 0.56), ...fp(x1 - 0.12, k ? 0.04 : 0.56)], 'rgba(60,36,10,.55)'); }
+    else if (sk === 'barrel') { box(x0 + 0.1, x1 - 0.1, 0, 0.6, zn, zf, base); for (const y of [0.14, 0.42]) poly([...fp(x0 + 0.1, y), ...fp(x1 - 0.1, y), ...fp(x1 - 0.1, y + 0.07), ...fp(x0 + 0.1, y + 0.07)], 'rgba(30,20,14,.6)'); }
+    else if (sk === 'log') { box(x0, x1, 0, 0.55, zn, zf, base); const c = fp(cx1, 0.28), d = Math.max(dOf(zn), 0.8); ctx.fillStyle = css([200, 150, 96]); ctx.beginPath(); ctx.ellipse(x0 > -9 ? PX(x1 - 0.02, d, ox(zn)) : c[0], c[1], 0.2 * K / d, 0.28 * K / d, 0, 0, 7); ctx.fill(); ctx.strokeStyle = css([120, 80, 44]); ctx.lineWidth = Math.max(1, 0.03 * K / d); ctx.beginPath(); ctx.ellipse(PX(x1 - 0.02, d, ox(zn)), c[1], 0.11 * K / d, 0.15 * K / d, 0, 0, 7); ctx.stroke(); }
+    else if (sk === 'cactus') { const g2 = [70, 150, 72]; box(cx1 - 0.17, cx1 + 0.17, 0, 2.0, zn, zf, g2); box(x0, cx1 - 0.17, 0.85, 1.07, zn, zf, g2); box(x0, x0 + 0.2, 1.07, 1.65, zn, zf, g2); box(cx1 + 0.17, x1, 1.1, 1.32, zn, zf, g2); box(x1 - 0.2, x1, 1.32, 1.8, zn, zf, g2); poly([...fp(cx1 - 0.04, 0.2), ...fp(cx1 + 0.04, 0.2), ...fp(cx1 + 0.04, 1.9), ...fp(cx1 - 0.04, 1.9)], 'rgba(200,255,190,.25)'); }
+    else if (sk === 'tree' || sk === 'palm') { const trunk = [112, 78, 48], leaf = sk === 'palm' ? [70, 170, 80] : [58, 132, 66]; box(cx1 - 0.18, cx1 + 0.18, 0, 1.4, zn, zf, trunk); box(x0, x1, 1.0, 2.0, zn, zf, leaf); box(x0 + 0.1, x1 - 0.1, 1.9, 2.0, zn, zf, lt(leaf, 1.25)); }
+    else if (sk === 'bus') { const body = rid === 'waste' ? [132, 84, 60] : [220, 168, 50]; box(x0, x1, 0.12, 1.5, zn, zf, body); box(x0 + 0.05, x1 - 0.05, 1.5, 2.0, zn, zf, lt(body, 0.85)); poly([...fp(x0 + 0.1, 1.55), ...fp(x1 - 0.1, 1.55), ...fp(x1 - 0.1, 1.9), ...fp(x0 + 0.1, 1.9)], 'rgba(34,44,64,.85)'); poly([...fp(x0 + 0.06, 0.55), ...fp(x1 - 0.06, 0.55), ...fp(x1 - 0.06, 0.62), ...fp(x0 + 0.06, 0.62)], 'rgba(0,0,0,.35)'); box(x0, x0 + 0.2, 0, 0.3, zn, zf, [24, 24, 30]); box(x1 - 0.2, x1, 0, 0.3, zn, zf, [24, 24, 30]); }
+    else if (sk === 'icicles') { box(x0, x0 + 0.1, 0, 1.6, zn, zf, base, 0.03); box(x1 - 0.1, x1, 0, 1.6, zn, zf, base, 0.03); box(x0, x1, 1.35, 1.6, zn, zf, base); skinSpikes(o, C, x0 + 0.1, x1 - 0.1, zn, -1, base, 0.48, 1.36); }
+    else if (sk === 'stalactite') { box(x0, x1, 1.55, 2.6, zn, zf, base); skinSpikes(o, C, x0, x1, zn, -1, base, 0.72, 1.6); if (rim) poly([...fp(x0 + 0.1, 1.6), ...fp(x1 - 0.1, 1.6), ...fp(x1 - 0.1, 1.64), ...fp(x0 + 0.1, 1.64)], css(rim, 1.3, 0.6)); }
+    else if (sk === 'vines') { const vc = [64, 140, 70]; box(x0, x0 + 0.1, 0, 1.6, zn, zf, [90, 64, 40], 0.03); box(x1 - 0.1, x1, 0, 1.6, zn, zf, [90, 64, 40], 0.03); box(x0, x1, 1.32, 1.6, zn, zf, vc); for (let k = 0; k < 6; k++) { const xx = x0 + 0.14 + k * (x1 - x0 - 0.28) / 5, l = 0.3 + 0.15 * (k % 3); poly([...fp(xx - 0.04, 1.34), ...fp(xx + 0.04, 1.34), ...fp(xx + 0.03, 1.34 - l), ...fp(xx - 0.03, 1.34 - l)], css(vc, 0.9)); poly([...fp(xx - 0.09, 1.34 - l), ...fp(xx + 0.09, 1.34 - l), ...fp(xx, 1.34 - l - 0.12)], css([232, 120, 180])); } }
+    else if (sk === 'arch') { const pc = rid === 'volcano' ? [26, 20, 34] : rid === 'moon' ? [226, 226, 238] : C.wall, bc = rid === 'volcano' ? [26, 20, 34] : C.bar; box(x0, x0 + 0.12, 0, 1.6, zn, zf, pc); box(x1 - 0.12, x1, 0, 1.6, zn, zf, pc); box(x0, x1, 0.9, 1.6, zn, zf, bc); if (rid === 'volcano') { for (let k = 0; k < 4; k++) { const xx = x0 + 0.15 + k * (x1 - x0 - 0.3) / 3; poly([...fp(xx - 0.05, 0.92), ...fp(xx + 0.05, 0.92), ...fp(xx, 0.74)], css(C.line, 1.2)); } } else { poly([...fp(x0 + 0.1, 1.05), ...fp(x1 - 0.1, 1.05), ...fp(x1 - 0.1, 1.15), ...fp(x0 + 0.1, 1.15)], 'rgba(255,255,255,.55)'); } }
+  }
   function drawObstacle(o, C) {
+    if (SPECIAL[o.type]) return drawSpecial(o, C);
+    { const rid = REALMS[realmAt(o.z)].id, sk = THEME[rid] && THEME[rid][o.type];
+      if (sk) { const t0 = OB[o.type], dn0 = dOf(o.z); if (dOf(o.z + t0.dep) < 1 || dn0 > CFG.playerD + CFG.viewFar) return; ctx.globalAlpha = fogA(dn0);
+        quadY(o.x - t0.w / 2 - 0.1, o.x + t0.w / 2 + 0.1, 0, o.z, o.z + t0.dep + 0.4, 'rgba(0,0,0,.2)'); drawSkin(o, C, t0, o.x - t0.w / 2, o.x + t0.w / 2, o.z, o.z + t0.dep, sk, rid); ctx.globalAlpha = 1; return; } }
     const t = OB[o.type], zn = o.z, zf = o.z + t.dep, dn = dOf(zn);
     if (dOf(zf) < 1 || dn > CFG.playerD + CFG.viewFar) return;
     ctx.globalAlpha = fogA(dn);
@@ -1979,6 +2315,13 @@
     ctx.save(); ctx.globalAlpha = clamp(1 - S.dist / 5, 0, 1); LDEV[st.tool](sledKit(ctx, Pj, K / CFG.playerD, S.t), u); ctx.restore();
   }
 
+  function drawAura() {
+    const pw = S.pw; if (!(pw.magnet > 0 || pw.x2 > 0 || pw.boots > 0 || pw.dash > 0 || S.boostT > 0)) return;
+    const d0 = CFG.playerD, s = K / d0, gx = PX(S.px, d0, 0), gy = PY(S.py + 0.65, d0, 0), pulse = 0.85 + 0.15 * Math.sin(S.t * 9);
+    const col = pw.dash > 0 ? [60, 190, 255] : S.boostT > 0 ? [90, 230, 255] : pw.magnet > 0 ? [236, 72, 90] : pw.x2 > 0 ? [255, 196, 40] : [70, 200, 110];
+    const g = ctx.createRadialGradient(gx, gy, s * 0.2, gx, gy, s * 1.5 * pulse); g.addColorStop(0, css(col, 1, 0.0)); g.addColorStop(0.7, css(col, 1, 0.22)); g.addColorStop(1, css(col, 1, 0)); ctx.fillStyle = g; ctx.fillRect(gx - s * 1.6, gy - s * 1.6, s * 3.2, s * 3.2);
+    if (pw.dash > 0 || S.boostT > 0) { ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = Math.max(1.5, s * 0.03); for (let k = 0; k < 9; k++) { const a = (k / 9) * 6.283 + 0.3, r0 = s * (1.1 + 0.4 * ((S.t * 3 + k * 0.37) % 1)), r1 = r0 + s * 0.45; ctx.beginPath(); ctx.moveTo(gx + Math.cos(a) * r0, gy + Math.sin(a) * r0 * 0.8); ctx.lineTo(gx + Math.cos(a) * r1, gy + Math.sin(a) * r1 * 0.8); ctx.stroke(); } }
+  }
   function drawPlayer() {
     if (S.grace > 0 && Math.floor(S.t * 16) % 2) return;                         // blink while protected
     const wu = (S.start && !S.start.done && (S.start.type === 'sling' || S.start.type === 'cata') && S.start.t < 0.6) ? Math.min(1, S.start.t / 0.5) : 0;
@@ -2243,12 +2586,66 @@
     }
   }
 
+  function drawSpaceSky(RM, C) {
+    drawStars(RM, 1); drawStars(RM, 1.0);
+    for (let i = 0; i < 40; i++) { const x = hf(i * 7.7 + 3) * W, y = hf(i * 4.1 + 9) * horizon * 0.95, a = 0.25 + 0.5 * Math.abs(Math.sin(S.t * (0.6 + hf(i)) + i)); ctx.fillStyle = `rgba(210,225,255,${a.toFixed(2)})`; ctx.fillRect(x, y, 1.6, 1.6); }
+    const R0 = Math.min(W, H) * 0.085;
+    if (RM.moon) {                                                                    // the Earth, hanging above the horizon
+      const x = W * 0.72 - (Xp * 0.8 % 30), y = horizon * 0.4;
+      let g = ctx.createRadialGradient(x, y, R0 * 0.8, x, y, R0 * 2); g.addColorStop(0, 'rgba(120,180,255,.35)'); g.addColorStop(1, 'rgba(120,180,255,0)'); ctx.fillStyle = g; ctx.fillRect(x - R0 * 2, y - R0 * 2, R0 * 4, R0 * 4);
+      facetDisc(x, y, R0, [58, 118, 214], 14);
+      for (const [dx, dy, r, a] of [[-0.3, -0.2, 0.34, 0], [0.25, 0.25, 0.28, 1], [0.1, -0.5, 0.18, 2]]) { ctx.fillStyle = css([70, 168, 98], 1 - a * 0.05); ctx.beginPath(); ctx.ellipse(x + dx * R0, y + dy * R0, r * R0, r * R0 * 0.75, a, 0, 7); ctx.fill(); }
+      ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = Math.max(2, R0 * 0.08); for (const k of [-0.1, 0.45]) { ctx.beginPath(); ctx.arc(x, y + k * R0, R0 * 0.7, 3.7, 5.3); ctx.stroke(); }
+      ctx.fillStyle = 'rgba(2,4,12,.42)'; ctx.beginPath(); ctx.arc(x, y, R0, 0.5, 3.64); ctx.arc(x - R0 * 0.35, y + R0 * 0.1, R0 * 1.02, 3.64, 0.5, true); ctx.fill();
+    } else {                                                                          // nebula clouds, a ringed planet and a shooting star
+      for (const [fx, fy, rr, col] of [[0.25, 0.45, 0.5, [160, 80, 255]], [0.75, 0.3, 0.45, [60, 200, 255]], [0.5, 0.7, 0.4, [255, 90, 200]]]) { const x = W * fx - (Xp * 0.6 % 40), y = horizon * fy, g = ctx.createRadialGradient(x, y, 4, x, y, W * rr); g.addColorStop(0, css(col, 1, 0.38)); g.addColorStop(1, css(col, 1, 0)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, horizon + 6); }
+      const x = W * 0.74 - (Xp * 1.2 % 40), y = horizon * 0.42;
+      ctx.fillStyle = 'rgba(255,200,130,.5)'; ctx.beginPath(); ctx.ellipse(x, y, R0 * 1.9, R0 * 0.38, -0.35, Math.PI, 7); ctx.fill(); facetDisc(x, y, R0, [120, 86, 230], 12);
+      ctx.fillStyle = 'rgba(255,200,130,.75)'; ctx.beginPath(); ctx.ellipse(x, y, R0 * 1.9, R0 * 0.38, -0.35, 0, Math.PI); ctx.fill();
+      const f = (S.t * 0.2) % 1; if (f < 0.25) { const q = f / 0.25, sx = W * (0.9 - q * 0.7), sy = horizon * (0.08 + q * 0.4); ctx.strokeStyle = `rgba(255,255,255,${(1 - q).toFixed(2)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + 50, sy - 20); ctx.stroke(); }
+    }
+  }
+  function drawCaveRoof(C) {
+    const hz = horizon, sc = hz / 234, cx0 = cx - Xp * 2.5;
+    // the far end of the tunnel glows
+    let g = ctx.createRadialGradient(cx0, hz * 0.8, 4, cx0, hz * 0.8, W * 0.55); g.addColorStop(0, css(C.line, 1, 0.5)); g.addColorStop(0.35, css(C.line, 0.8, 0.16)); g.addColorStop(1, css(C.line, 0.8, 0)); ctx.fillStyle = g; ctx.fillRect(-20, 0, W + 40, hz + 4);
+    // rock mass around a jagged tunnel mouth
+    const n = 26, rx = W * 0.46, ry = hz * 0.7, pts = [];
+    for (let k = 0; k < n; k++) { const a = k / n * 6.2832, j = 0.82 + 0.3 * hf(k * 3.7 + 1); pts.push([cx0 + Math.cos(a) * rx * j, hz * 0.8 + Math.sin(a) * ry * j * 0.95]); }
+    ctx.beginPath(); ctx.rect(-20, -20, W + 40, hz + 24); ctx.moveTo(pts[0][0], pts[0][1]); for (let k = n - 1; k >= 0; k--) ctx.lineTo(pts[k][0], pts[k][1]); ctx.closePath();
+    const rg = ctx.createLinearGradient(0, 0, 0, hz); rg.addColorStop(0, 'rgb(5,8,14)'); rg.addColorStop(1, 'rgb(22,36,48)'); ctx.fillStyle = rg; ctx.fill('evenodd');
+    ctx.fillStyle = css(C.line, 1, 0.1); ctx.beginPath(); for (let k = 0; k < n; k++) { const q = pts[k]; k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); } ctx.closePath(); ctx.lineWidth = 2; ctx.strokeStyle = css(C.line, 1, 0.35); ctx.stroke();
+    // three rows of stalactites; the nearer, the bigger, the darker and the faster they slide past
+    const layers = [{ stp: 24, len: 20, sh: 1.2, col: [28, 46, 60] }, { stp: 40, len: 42, sh: 3, col: [16, 28, 40] }, { stp: 66, len: 78, sh: 6.5, col: [7, 12, 20] }];
+    layers.forEach((L, li) => {
+      const sh0 = Xp * L.sh + 900 * (li + 1), stp = L.stp * (0.8 + 0.2 * sc);
+      for (let m = Math.floor((sh0 - stp) / stp); m * stp - sh0 < W + stp; m++) {
+        const lx = m * stp - sh0, len = (L.len * (0.45 + 1.1 * hf(m * 2.31 + li * 7.7))) * sc, w2 = stp * (0.3 + 0.28 * hf(m * 1.1 + li));
+        poly([lx - w2, -4, lx, len, lx, -4], css(L.col, 1.25)); poly([lx, -4, lx, len, lx + w2, -4], css(L.col, 0.85));
+        if (li === 2 && hf(m * 5.1) < 0.35) { ctx.fillStyle = css(C.line, 1.2, 0.5 + 0.3 * Math.sin(S.t * 3 + m)); ctx.beginPath(); ctx.arc(lx, len + 3, 1.6 * sc + 0.6, 0, 7); ctx.fill(); }      // a drip of glowing water
+      }
+    });
+    // stalagmite stumps on the far floor
+    for (let m = -2; m < 14; m++) { const x = cx0 + (m - 6) * W * 0.09 + (hf(m * 4.1) - 0.5) * 30, h = (6 + 24 * hf(m * 6.3)) * sc, w2 = (4 + 6 * hf(m * 2.2)) * sc; poly([x - w2, hz + 1, x, hz - h, x + w2, hz + 1], 'rgb(12,24,34)'); }
+  }
+  function borderPal(bd, C) {
+    const st = BSTYLE[bd.style], w = Math.sin(Math.PI * clamp(bd.t, 0, 1)) * 0.82, o = {};
+    for (const k of ['g1', 'g2', 's1', 's2', 'l1', 'l2']) { const g = st.ground; o[k] = [lerp(C[k][0], g[0], w), lerp(C[k][1], g[1], w), lerp(C[k][2], g[2], w)]; }
+    return o;
+  }
+  function drawBGate(b) {
+    const z = b.e, d = dOf(z); if (d < 1.4 || d > CFG.playerD + CFG.viewFar) return;
+    const st = BSTYLE[b.style], A = REALMS[b.a].rgb, B = REALMS[b.b].rgb, gl = st.glow; ctx.globalAlpha = fogA(d);
+    for (const sd of [-1, 1]) { const xa = sd < 0 ? -2.45 : 1.95, xb = sd < 0 ? -1.95 : 2.45; box(xa, xb, 0, 3.6, z, z + 0.6, st.ground, 0.05); box(xa - 0.08, xb + 0.08, 3.4, 3.7, z, z + 0.6, A.deco2 && (sd < 0 ? A.deco2 : B.deco2), 0.05); const s2 = K / d, gx = PX(sd * 2.2, d, ox(z)), gy = PY(3.7, d, oe(z)); const g = ctx.createRadialGradient(gx, gy, 1, gx, gy, s2 * 0.9); g.addColorStop(0, css(gl, 1, 0.7)); g.addColorStop(1, css(gl, 1, 0)); ctx.fillStyle = g; ctx.fillRect(gx - s2, gy - s2, s2 * 2, s2 * 2); }
+    box(-2.45, 0, 3.4, 3.7, z, z + 0.6, A.deco2, 0.05); box(0, 2.45, 3.4, 3.7, z, z + 0.6, B.deco2, 0.05);
+    ctx.globalAlpha = 1;
+  }
   function render() {
     P = S.dist; camH = camH0 + (S.camUp || 0); ensureTrack(P + 300);
     Xp = sm(TR.X, P); thp = sm(TR.th, P); Ep = sm(TR.E, P);
     const tr = S.tr, A = REALMS[S.from].rgb, B = REALMS[S.to].rgb, C = {};
     for (const k of KEYS) C[k] = [lerp(A[k][0], B[k][0], tr), lerp(A[k][1], B[k][1], tr), lerp(A[k][2], B[k][2], tr)];
-    const RM = tr > 0.5 ? REALMS[S.to] : REALMS[S.from], [nn, ww] = todNow();
+    const RM = tr > 0.5 ? REALMS[S.to] : REALMS[S.from], [nn, ww] = RM.space ? [0, 0] : todNow();
     S.fogLen = (S.fogBase || 14) * (1 - 0.45 * (S.weather === 'fog' ? S.wxI : 0));
     gradeAll(C, nn, ww, ({ rain: 0.4, storm: 0.65, fog: 0.15 }[S.weather] || 0) * S.wxI);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.save();
@@ -2256,15 +2653,13 @@
 
     const sg = ctx.createLinearGradient(0, 0, 0, horizon); sg.addColorStop(0, css(C.skyTop)); sg.addColorStop(1, css(C.skyBot));
     ctx.fillStyle = sg; ctx.fillRect(-20, -20, W + 40, horizon + 20);
-    if (!RM.cave) { drawStars(RM, nn); drawAurora(RM, nn); drawCelestial(RM, C, nn, ww); drawClouds(RM, C, nn, ww); } else drawAurora(RM, 0);
+    if (RM.space) drawSpaceSky(RM, C);
+    else if (!RM.cave) { drawStars(RM, nn); drawAurora(RM, nn); drawCelestial(RM, C, nn, ww); drawClouds(RM, C, nn, ww); } else drawAurora(RM, 0);
     if (RM.waterL) { ctx.fillStyle = css(C.l1, 1.05); ctx.fillRect(-20, horizon - 5, W + 40, 8); ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.fillRect(-20, horizon - 5, W + 40, 1.5); }
     const far = mix(C.deco2, C.skyBot, 0.6), near = mix(C.deco, C.skyBot, 0.3), snow = RM.id === 'frost';
-    ridge(34, H * 0.1, 6, far, 3.3, RM, C, snow); ridge(44, H * 0.075, 13, near, 8.1, RM, C, snow);
-    drawSky(RM.sky, C);
-    if (RM.cave) {                                                                    // ceiling of the cavern: hanging stalactites and a faint glow
-      const cg = ctx.createLinearGradient(0, 0, 0, horizon * 0.8); cg.addColorStop(0, 'rgba(4,8,16,.9)'); cg.addColorStop(1, 'rgba(4,8,16,0)'); ctx.fillStyle = cg; ctx.fillRect(-20, -20, W + 40, horizon * 0.8 + 20);
-      const stp = 34, sh0 = Xp * 3 + 700; for (let m = Math.floor((-stp + sh0) / stp); m * stp - sh0 < W + stp; m++) { const lx = m * stp - sh0, L = 16 + 56 * hf(m * 2.31 + 5), w2 = stp * (0.35 + 0.3 * hf(m * 1.1)); poly([lx - w2, -4, lx + w2, -4, lx + w2 * 0.2, L, lx, L + 8 * hf(m * 7.7)], css(C.s1, 1.3)); poly([lx, -4, lx + w2, -4, lx + w2 * 0.2, L], css(C.s1, 0.8)); if (hf(m * 3.7) > 0.7) { ctx.fillStyle = css(C.line, 1, 0.5 + 0.4 * Math.sin(S.t * 2 + m)); ctx.beginPath(); ctx.arc(lx, L + 4, 2.2, 0, 7); ctx.fill(); } }
-    }
+    if (!RM.cave && RM.ridge !== 'none') { ridge(34, H * 0.1, 6, far, 3.3, RM, C, snow); ridge(44, H * 0.075, 13, near, 8.1, RM, C, snow); }
+    if (!RM.space) drawSky(RM.sky, C);
+    if (RM.cave) drawCaveRoof(C);
     ctx.fillStyle = css(C.s2); ctx.fillRect(-20, horizon, W + 40, H - horizon + 20);
 
     // road strips, built near -> far (so we know what each hill hides), drawn far -> near
@@ -2278,9 +2673,9 @@
     }
     const j0 = strips.length ? strips[0].zw / SL : 0, neon = RM.id === 'neon';
     for (let i = strips.length - 1; i >= 0; i--) {
-      const s = strips[i], road = s.idx ? C.g1 : C.g2, side = s.idx ? C.s1 : C.s2;
+      const s = strips[i], bd = bordInfo(s.zw + 1.5), Cb = bd ? borderPal(bd, C) : C, road = s.idx ? Cb.g1 : Cb.g2, side = s.idx ? Cb.s1 : Cb.s2;
       const q = (xa, xb, fill) => poly([PX(xa, s.d1, s.o1), PY(0, s.d1, s.e1), PX(xb, s.d1, s.o1), PY(0, s.d1, s.e1), PX(xb, s.d2, s.o2), PY(0, s.d2, s.e2), PX(xa, s.d2, s.o2), PY(0, s.d2, s.e2)], fill);
-      const sideL = s.idx ? C.l1 : C.l2, RD = RM.road, E = RM.edge, gi = Math.floor(s.zw / SL), hs = k => hf(gi * 1.37 + k * 17.3 + 0.5);
+      const sideL = s.idx ? Cb.l1 : Cb.l2, RD = RM.road, E = RM.edge, gi = Math.floor(s.zw / SL), hs = k => hf(gi * 1.37 + k * 17.3 + 0.5);
       const qz = (xa, xb, t0, t1, fill) => {
         const da = s.d1 + (s.d2 - s.d1) * t0, db = s.d1 + (s.d2 - s.d1) * t1, oa = s.o1 + (s.o2 - s.o1) * t0, ob = s.o1 + (s.o2 - s.o1) * t1, ea = s.e1 + (s.e2 - s.e1) * t0, eb = s.e1 + (s.e2 - s.e1) * t1;
         poly([PX(xa, da, oa), PY(0, da, ea), PX(xb, da, oa), PY(0, da, ea), PX(xb, db, ob), PY(0, db, eb), PX(xa, db, ob), PY(0, db, eb)], fill);
@@ -2291,11 +2686,15 @@
       };
       q(-60, -1.5, css(sideL)); q(1.5, 60, css(side)); q(-1.5, 1.5, css(road));
       q(-1.5, -1.25, 'rgba(0,0,0,.07)'); q(1.25, 1.5, 'rgba(0,0,0,.07)');
+      if (bd && Math.abs(s.zw + 1.5 - bd.e) < 2.4) { const gl = BSTYLE[bd.style].glow; q(-60, 60, css(gl, 1, 0.16)); q(-1.5, 1.5, css(gl, 1.1, 0.5 + 0.25 * Math.sin(S.t * 4))); }
       /* edges of the road */
       if (E === 'snow') { for (const sg of [-1, 1]) { q(sg < 0 ? -2.05 : 1.5, sg < 0 ? -1.5 : 2.05, 'rgba(255,255,255,.95)'); q(sg < 0 ? -1.78 : 1.56, sg < 0 ? -1.56 : 1.78, 'rgba(206,226,244,.9)'); } }
       else if (E === 'rock') { for (const sg of [-1, 1]) { q(sg < 0 ? -2.0 : 1.5, sg < 0 ? -1.5 : 2.0, css(C.s1, 0.65)); q(sg < 0 ? -1.56 : 1.5, sg < 0 ? -1.5 : 1.56, css(C.line, 1, 0.5 + 0.2 * Math.sin(S.t * 2 + gi))); } }
       else if (E === 'moss') { for (const sg of [-1, 1]) { q(sg < 0 ? -1.95 : 1.5, sg < 0 ? -1.5 : 1.95, 'rgba(72,104,50,.9)'); q(sg < 0 ? -1.62 : 1.5, sg < 0 ? -1.5 : 1.62, 'rgba(120,156,76,.7)'); } }
       else if (E === 'curbstone') { for (const sg of [-1, 1]) { q(sg < 0 ? -1.85 : 1.5, sg < 0 ? -1.5 : 1.85, s.idx ? 'rgb(204,206,214)' : 'rgb(190,192,200)'); q(sg < 0 ? -1.55 : 1.5, sg < 0 ? -1.5 : 1.55, 'rgb(140,142,152)'); if (s.idx) q(sg < 0 ? -1.46 : 1.42, sg < 0 ? -1.42 : 1.46, 'rgba(244,208,60,.85)'); } }
+      else if (E === 'dust') { for (const sg of [-1, 1]) { q(sg < 0 ? -1.9 : 1.5, sg < 0 ? -1.5 : 1.9, 'rgba(220,220,236,.35)'); if (hs(1) < 0.5) blob(sg * (1.6 + hs(2) * 0.2), hs(3), 0.16, 0.3, 'rgba(255,255,255,.35)'); } }
+      else if (E === 'beam') { for (const sg of [-1, 1]) { q(sg < 0 ? -2.0 : 1.5, sg < 0 ? -1.5 : 2.0, css(C.line, 1, 0.12)); q(sg < 0 ? -1.54 : 1.5, sg < 0 ? -1.5 : 1.54, css(C.line, 1.3, 0.95)); } }
+      else if (E === 'lava') { for (const sg of [-1, 1]) { q(sg < 0 ? -2.1 : 1.5, sg < 0 ? -1.5 : 2.1, 'rgba(18,14,22,.95)'); q(sg < 0 ? -1.62 : 1.5, sg < 0 ? -1.5 : 1.62, css(C.line, 1.15, 0.65 + 0.3 * Math.sin(S.t * 3 + gi * 0.6))); q(sg < 0 ? -2.6 : 2.1, sg < 0 ? -2.1 : 2.6, css(C.line, 0.9, 0.35)); } }
       else if (E === 'rubble') { for (const sg of [-1, 1]) { q(sg < 0 ? -1.9 : 1.5, sg < 0 ? -1.5 : 1.9, css(C.s2, 0.7)); if (hs(1) < 0.5) blob(sg * (1.55 + hs(2) * 0.3), hs(3), 0.18, 0.35, 'rgba(60,56,52,.8)'); } }
       else if (E === 'grass') { for (const sg of [-1, 1]) { q(sg < 0 ? -1.82 : 1.5, sg < 0 ? -1.5 : 1.82, 'rgba(92,158,64,.95)'); if (hs(4) < 0.6) blob(sg * (1.6 + hs(5) * 0.2), hs(6), 0.1, 0.25, 'rgba(60,120,44,.9)'); } }
       else if (E === 'foam') { q(-2.1, -1.5, css(C.g1, 0.82)); q(-2.3, -2.1, `rgba(255,255,255,${(0.55 + 0.3 * Math.sin(S.t * 2.4 + gi * 0.9)).toFixed(2)})`); q(-2.7, -2.3, 'rgba(255,255,255,.22)'); if (hs(7) < 0.35) qz(-5 - hs(8) * 6, -3.2 - hs(8) * 6, hs(9) * 0.6, hs(9) * 0.6 + 0.25, 'rgba(255,255,255,.3)'); q(1.5, 1.85, css(C.g2, 0.9)); }
@@ -2335,6 +2734,18 @@
         if (hs(12) < 0.25) qz(-1.5 + hs(13) * 1.2, -0.3 + hs(13) * 1.2, hs(14) * 0.5, hs(14) * 0.5 + 0.35, 'rgba(0,0,0,.18)');
         if (hs(15) < 0.4) blob((hs(16) < 0.5 ? -1 : 1) * (1.0 + hs(17) * 0.5), hs(18), 0.4 + hs(19) * 0.4, 0.5, 'rgba(206,172,110,.5)');
         if (hs(20) < 0.4) blob(-1.2 + hs(21) * 2.4, hs(22), 0.07, 0.1, 'rgba(60,56,52,.8)');
+      } else if (RD === 'regolith') {
+        qz(-1.5, 1.5, 0.1, 0.16, 'rgba(255,255,255,.05)'); qz(-0.7, -0.45, 0, 1, 'rgba(0,0,0,.1)'); qz(0.45, 0.7, 0, 1, 'rgba(0,0,0,.1)');
+        if (hs(1) < 0.4) { const x = -1.1 + hs(2) * 2.2; blob(x, hs(3), 0.34, 0.5, 'rgba(60,60,72,.45)'); blob(x + 0.04, hs(3) - 0.04, 0.28, 0.4, 'rgba(190,190,204,.35)'); }
+        if (hs(4) < 0.5) blob(-1.3 + hs(5) * 2.6, hs(6), 0.06, 0.1, 'rgba(70,70,84,.6)'); if (hs(7) < 0.3) blob((hs(8) < 0.5 ? -1 : 1) * (1.9 + hs(9) * 3), hs(10), 0.2, 0.3, 'rgba(60,60,72,.4)');
+      } else if (RD === 'starlane') {
+        qz(-1.5, 1.5, 0, 0.04, css(C.line, 1, 0.3)); qz(-0.02, 0.02, 0, 1, css(C.line, 1, 0.14));
+        for (let k = 0; k < 3; k++) if (hs(k) < 0.6) blob(-1.35 + hs(k + 5) * 2.7, hs(k + 9), 0.035, 0.07, `rgba(255,255,255,${(0.5 + 0.5 * Math.sin(S.t * 3 + gi + k)).toFixed(2)})`);
+        if (hs(12) < 0.3) qz(-1.5, 1.5, 0.4, 0.43, css(C.deco2, 1.2, 0.3));
+      } else if (RD === 'obsidian') {
+        qz(-0.78, -0.48, 0, 1, 'rgba(0,0,0,.2)'); qz(0.48, 0.78, 0, 1, 'rgba(0,0,0,.2)'); qz(-1.5, 1.5, 0.12, 0.2, 'rgba(255,255,255,.05)');
+        for (let k = 0; k < 2; k++) if (hs(k) < 0.55) { const x = -1.3 + hs(k + 5) * 2.4, t0 = hs(k + 8) * 0.4, pl = 0.6 + 0.4 * Math.sin(S.t * 2 + gi + k); qz(x, x + 0.05, t0, t0 + 0.55, `rgba(255,120,40,${(0.75 * pl).toFixed(2)})`); qz(x + 0.03, x + 0.42, t0 + 0.5, t0 + 0.56, `rgba(255,150,50,${(0.6 * pl).toFixed(2)})`); }
+        if (hs(20) < 0.25) blob((hs(21) < 0.5 ? -1 : 1) * (1.7 + hs(22) * 2), hs(23), 0.3, 0.5, 'rgba(255,100,30,.35)');
       } else if (RD === 'dirt') {
         qz(-0.7, -0.45, 0, 1, 'rgba(0,0,0,.14)'); qz(0.45, 0.7, 0, 1, 'rgba(0,0,0,.14)');
         if (hs(1) < 0.45) for (let k = 0; k < 3; k++) blob(-1.2 + hs(k + 2) * 2.4, hs(k + 6), 0.13, 0.22, [`rgba(214,122,44,.85)`, `rgba(228,176,56,.85)`, `rgba(176,84,36,.85)`][k]);
@@ -2360,13 +2771,14 @@
       for (let sd = 0; sd < 2; sd++) {
         if (hf(i * 2 + sd + 0.5) > 0.8) continue;
         let tot = 0;
-        const DL = (RR.waterL && !sd) ? RR.decorL : RR.decor; tot = 0; for (const e of DL) tot += e[1]; let r = hf(i * 7.3 + sd * 3.1) * tot, pk = DL[0]; for (const e of DL) { r -= e[1]; if (r <= 0) { pk = e; break; } }
+        const bz = bordInfo(zw), DL = bz ? BSTYLE[bz.style].decor : (RR.waterL && !sd) ? RR.decorL : RR.decor; tot = 0; for (const e of DL) tot += e[1]; let r = hf(i * 7.3 + sd * 3.1) * tot, pk = DL[0]; for (const e of DL) { r -= e[1]; if (r <= 0) { pk = e; break; } }
         const z = zw + hf(i * 1.9 + sd * 5) * SPD * 0.8;
         list.push({ d: dOf(z), k: 'deco', z, x: (sd ? 1 : -1) * (pk[3] + hf(i * 3.7 + sd) * (pk[4] - pk[3])), kind: pk[0], size: pk[2] * (0.8 + hf(i * 5.1 + sd) * 0.6), ph: hf(i + sd * 9) * 6.28, ri, h: 3.8 });
       }
       if (hf(i * 4.4) < 0.5) { const sd = hf(i * 8.8) < 0.5 ? -1 : 1, z = zw + hf(i * 2.2) * SPD; list.push({ d: dOf(z), k: 'deco', z, x: sd * (2.2 + hf(i * 6.6) * 0.8), kind: RR.clutter, size: 0.3 + hf(i * 9.9) * 0.25, ph: 0, ri, h: 1 }); }
     }
-    for (const o of S.obs) list.push({ d: dOf(o.z), k: 'obs', z: o.z, o, h: OB[o.type].y1 });
+    if (S.kind === 'endless') for (let i = 0; i < S.segs.length - 1; i++) { const e = S.segs[i].end; if (e > P - 2 && e < P + CFG.viewFar) list.push({ d: dOf(e), k: 'bgate', z: e, h: 3.8, b: { a: S.segs[i].r, b: S.segs[i + 1].r, e, style: borderKind(S.segs[i].r, S.segs[i + 1].r) } }); }
+    for (const o of S.obs) list.push({ d: dOf(o.z), k: 'obs', z: o.z, o, h: Math.max(0.5, OB[o.type].y1) });
     for (const c of S.gold) if (!c.got) list.push({ d: dOf(c.z), k: 'coin', z: c.z, c, h: c.y + 0.3 });
     for (const p of S.picks) if (!p.got) list.push({ d: dOf(p.z), k: 'pick', z: p.z, p, h: 1.6 });
     for (const t of S.toks) if (!t.got) list.push({ d: dOf(t.z), k: 'tok', z: t.z, t, h: 1.4 });
@@ -2384,13 +2796,14 @@
       }
       if (it.k === 'deco') { ctx.globalAlpha = fogA(it.d); drawDecor(it.kind, it.z, it.x, it.size, it.ph, C, it.ri); ctx.globalAlpha = 1; }
       else if (it.k === 'obs') drawObstacle(it.o, C);
+      else if (it.k === 'bgate') drawBGate(it.b);
       else if (it.k === 'coin') drawCoin(it.c);
       else if (it.k === 'pick') drawPick(it.p);
       else if (it.k === 'tok') drawTok(it.t);
       else if (it.k === 'scloud') drawStormCloud(it.c);
       else if (it.k === 'fin') drawFinish(C);
       else if (it.k === 'launch') drawLauncher(S.start.type, S.start);
-      else { drawLaunchDevice(); drawPlayer(); }
+      else { drawLaunchDevice(); drawPlayer(); drawAura(); }
       if (clipped) ctx.restore();
     }
     const veil = clamp((14 - (S.fogLen || 14)) / 14 * 0.55, 0, 0.4);                  // thick-fog levels get a veil over everything
