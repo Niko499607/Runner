@@ -38,6 +38,13 @@
   <symbol id="i-wings" viewBox="0 0 24 24"><path d="M12 20c-1-4-3-6-9-7 2-1 3-3 3-5 2 1 3 2 4 4 0-3 1-5 2-7 1 2 2 4 2 7 1-2 2-3 4-4 0 2 1 4 3 5-6 1-8 3-9 7z"/></symbol>
   <symbol id="i-sled" viewBox="0 0 24 24"><path d="M2 17.5c0-1 .8-1.5 2-1.5h13l3-2.5 2 1.8-3.4 3.2H4c-1 0-2-.3-2-1zM6 8h10l2 6H8zm2 2l.6 2h6.6l-.7-2z" fill-rule="evenodd"/></symbol>
   <symbol id="i-car" viewBox="0 0 24 24"><path d="M3 15v-3l2-4h9l3 3h4v4h-2a3 3 0 0 1-6 0H10a3 3 0 0 1-6 0zm4-6l-1 2h4V9zm5 0v2h4l-2-2zM7 17.5a1.2 1.2 0 1 0 0 .1zm9 0a1.2 1.2 0 1 0 0 .1z" fill-rule="evenodd"/></symbol>
+  <symbol id="i-cave" viewBox="0 0 24 24"><path d="M2 22V8l4 6 3-10 3 9 3-8 3 9 3-6v14z"/></symbol>
+  <symbol id="i-swamp" viewBox="0 0 24 24"><path d="M12 2c4 4 7 7 7 11a7 7 0 0 1-14 0c0-4 3-7 7-11zm0 8v10h-1.6V10zM8 15l3 2v1.8L8 17z" fill-rule="evenodd"/></symbol>
+  <symbol id="i-city" viewBox="0 0 24 24"><path d="M3 22V9h6V3h8v8h4v11zm4-9v2h2v-2zm0 4v2h2v-2zm6-10v2h2V7zm0 4v2h2v-2zm0 4v2h2v-2z" fill-rule="evenodd"/></symbol>
+  <symbol id="i-waste" viewBox="0 0 24 24"><path d="M10 2h4l.6 2.6 2-1.2 2.8 2.8-1.2 2L21 9v4l-2.6.6 1.2 2-2.8 2.8-2-1.2L14 21h-4l-.6-2.8-2 1.2-2.8-2.8 1.2-2L3 13V9l2.6-.6-1.2-2 2.8-2.8 2 1.2zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" fill-rule="evenodd"/></symbol>
+  <symbol id="i-forest" viewBox="0 0 24 24"><path d="M12 1l6 8h-3l5 7h-6v6h-4v-6H4l5-7H6z"/></symbol>
+  <symbol id="i-beach" viewBox="0 0 24 24"><path d="M12 3c5 0 9 4 9 9H3c0-5 4-9 9-9zm-1 9v9h2v-9zM3 21h18v1.5H3z"/></symbol>
+  <symbol id="i-glade" viewBox="0 0 24 24"><path d="M12 1l2.2 6.6L21 5l-4.2 5.8L23 14l-7 .8L17 22l-5-4.6L7 22l1-7.2L1 14l6.2-3.2L3 5l6.8 2.6z"/></symbol>
 </defs></svg>
 
 <canvas id="c"></canvas>
@@ -50,20 +57,23 @@
   <button id="pbtn" class="hidden" aria-label="Pause"><svg class="i"><use href="#i-pause"/></svg></button>
   <div id="prog" class="hidden"><div id="bar"></div><svg class="i flag"><use href="#i-flag"/></svg></div>
   <div id="tokc" class="chip r hidden"><svg class="i"><use id="tokU" href="#i-frost"/></svg><b id="tokv">0</b></div>
+  <div id="enc" class="chip hidden"><svg class="i"><use href="#i-bolt"/></svg><div id="vbar"><i id="enf"></i></div></div>
+  <div id="lm" class="hidden"><b id="lmn"></b><div id="lmb"><i id="lmf"></i><span></span></div><small>Tap to launch</small></div>
+  <div id="glc" class="chip hidden"><svg class="i"><use href="#i-wings"/></svg><b id="glv">0</b></div>
   <div id="vehc" class="chip hidden"><svg class="i"><use id="vehU" href="#i-wings"/></svg><div id="vbar"><i id="vfill"></i></div></div>
   <div id="banner"></div>
 </div>
 <div id="toast"></div>
 
 <div id="menu" class="screen menu">
-  <div class="mtop"><div class="chip r gem"><svg class="i"><use href="#i-gem"/></svg><b id="mGems">0</b></div><div class="chip r"><svg class="i gold"><use href="#i-coin"/></svg><b id="mCoins">0</b></div></div>
+  <div class="mtop"><button id="bProf" class="pchip"><span id="pcAva"></span><b id="pcName"></b></button><div class="sp"></div><div class="chip r gem"><svg class="i"><use href="#i-gem"/></svg><b id="mGems">0</b></div><div class="chip r"><svg class="i gold"><use href="#i-coin"/></svg><b id="mCoins">0</b></div></div>
   <div class="logo">
     <h1>RUNNER</h1>
     <div id="best" class="best"></div>
   </div>
   <div class="mbtm">
     <button id="bEndless" class="btn big"><svg class="i"><use href="#i-inf"/></svg><span class="t">Endless<small>Random worlds, no finish line</small></span></button>
-    <button id="bLevels" class="btn big a2"><svg class="i"><use href="#i-star"/></svg><span class="t">Levels<small>12 tracks to finish, 3 stars each</small></span></button>
+    <button id="bLevels" class="btn big a2"><svg class="i"><use href="#i-star"/></svg><span class="t">Levels<small>10 tracks, upgrade your gear to finish them</small></span></button>
     <div class="icons">
       <button id="bUpg" class="sq"><svg class="i"><use href="#i-bolt"/></svg><span>Store</span></button>
       <button id="bAch" class="sq"><svg class="i"><use href="#i-trophy"/></svg><span>Awards</span><em id="achCount"></em></button>
@@ -84,6 +94,11 @@
   <div id="wallet"></div>
   <div id="stTabs"></div>
   <div id="upgList" class="body"></div>
+</div>
+
+<div id="prof" class="screen hidden">
+  <header class="hd"><button id="profBack" class="back" aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button><h2>Profile</h2></header>
+  <div id="profBody" class="body"></div>
 </div>
 
 <div id="ach" class="screen hidden">
