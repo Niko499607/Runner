@@ -12,6 +12,7 @@
 </head>
 <body class="t0">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 5h18v3H3zm0 5.5h18v3H3zM3 16h18v3H3z"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 3l15 9-15 9z"/></symbol>
   <symbol id="i-inf" viewBox="0 0 24 24"><path d="M2 12l4-5h4l2 3 2-3h4l4 5-4 5h-4l-2-3-2 3H6zm5-2l-2 2 2 2h2l1.5-2L9 10zm10 0h-2l-1.5 2 1.5 2h2l2-2z" fill-rule="evenodd"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 1.5l3.1 6.9 7.4.8-5.5 5 1.6 7.4-6.6-3.8-6.6 3.8 1.6-7.4-5.5-5 7.4-.8z"/></symbol>
@@ -77,43 +78,57 @@
     <div id="best" class="best"></div>
   </div>
   <div class="mbtm">
-    <button id="bEndless" class="btn big"><svg class="i"><use href="#i-inf"/></svg><span class="t">Endless<small>Random worlds, no finish line</small></span></button>
-    <button id="bLevels" class="btn big a2 soon"><svg class="i"><use href="#i-star"/></svg><span class="t">Levels<small>Coming soon</small></span></button>
-    <div class="icons">
-      <button id="bUpg" class="sq"><svg class="i"><use href="#i-bolt"/></svg><span>Store</span></button>
-      <button id="bAch" class="sq"><svg class="i"><use href="#i-trophy"/></svg><span>Awards</span><em id="achCount"></em></button>
-      <button id="bStats" class="sq"><svg class="i"><use href="#i-chart"/></svg><span>Stats</span></button>
-      <button id="bSound" class="sq"><svg class="i"><use id="sndU" href="#i-snd"/></svg><span id="sndL">Sound</span></button>
+    <button id="bEndless" class="btn big play"><svg class="i"><use href="#i-play"/></svg><span class="t">Play<small>Endless run through random worlds</small></span></button>
+    <div class="dock">
+      <button id="bUpg" class="sq c1"><svg class="i"><use href="#i-bolt"/></svg><span>Store</span><i id="stDot" class="dot hidden"></i></button>
+      <button id="bLevels" class="sq c2"><svg class="i"><use href="#i-star"/></svg><span>Levels <small style="font-weight:700;opacity:.85">soon</small></span></button>
+      <button id="bMore" class="sq c3"><svg class="i"><use href="#i-menu"/></svg><span>More</span></button>
     </div>
+  </div>
+</div>
+
+<div id="more" class="sheet hidden">
+  <div class="panel">
+    <div class="grab"></div>
+    <button id="bAch" class="mrow"><svg class="i"><use href="#i-trophy"/></svg><span>Awards</span><em id="achCount"></em></button>
+    <button id="bStats" class="mrow"><svg class="i"><use href="#i-chart"/></svg><span>Stats</span></button>
+    <button id="bSound" class="mrow"><svg class="i"><use id="sndU" href="#i-snd"/></svg><span id="sndL">Sound</span></button>
     <div class="hint">Swipe left or right to change lane. Up to jump, down to slide.</div>
   </div>
 </div>
 
-<div id="levels" class="screen hidden">
+<div id="levels" class="screen ui2 hidden">
   <header class="hd"><button id="lvBack" class="back" aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button><h2>Levels</h2><div class="chip r"><svg class="i gold"><use href="#i-star"/></svg><b id="lvStars">0/36</b></div></header>
-  <div id="grid" class="body"></div>
+  <div class="body lvb"><button id="lvShop" class="btn big"></button><div id="lvSoon" class="soonbar">Levels open soon. Upgrade your level gear while you wait.</div><div id="grid"></div></div>
 </div>
 
-<div id="upg" class="screen hidden">
-  <header class="hd"><button id="upBack" class="back" aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button><h2>Store</h2></header>
-  <div id="wallet"></div>
-  <div id="stTabs"></div>
+<div id="upg" class="screen ui2 hidden">
+  <header class="hd"><button id="upBack" class="back" aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button><h2 id="stTitle">Store</h2><button id="stMenu" class="back pgb" aria-label="Store pages"><svg class="i"><use href="#i-menu"/></svg><span>Pages</span></button></header>
+  <div id="wallet" class="wallet"></div>
   <div id="upgList" class="body"></div>
+  <div id="stScrim"></div>
+  <nav id="stDrawer"></nav>
 </div>
 
-<div id="prof" class="screen hidden">
+<div id="lgear" class="screen ui2 hidden">
+  <header class="hd"><button id="lgBack" class="back" aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button><h2>Level gear</h2></header>
+  <div id="lgWallet" class="wallet"></div>
+  <div id="lgList" class="body"></div>
+</div>
+
+<div id="prof" class="screen ui2 hidden">
   <header class="hd"><button id="profBack" class="back" aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button><h2>Profile</h2></header>
   <div id="profBody" class="body"></div>
 </div>
 
-<div id="ach" class="screen hidden">
+<div id="ach" class="screen ui2 hidden">
   <header class="hd"><button id="achBack" class="back" aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button><h2>Awards</h2></header>
   <div id="achTabs"></div>
   <div id="achNote" class="note"></div>
   <div id="achList" class="body"></div>
 </div>
 
-<div id="stats" class="screen hidden">
+<div id="stats" class="screen ui2 hidden">
   <header class="hd"><button id="statsBack" class="back" aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button><h2>Stats</h2></header>
   <div id="statsList" class="body"></div>
 </div>
@@ -127,7 +142,7 @@
       <button id="next" class="btn a2"><svg class="i"><use href="#i-next"/></svg><span>Next level</span></button>
       <button id="retry" class="btn"><svg class="i"><use href="#i-retry"/></svg><span>Run again</span></button>
       <div class="row">
-        <button id="toLevels" class="btn alt"><svg class="i"><use href="#i-star"/></svg><span>Levels</span></button>
+        <button id="toLevels" class="btn alt"><svg class="i"><use href="#i-star"/></svg><span>Levels <small style="font-weight:700;opacity:.85">soon</small></span></button>
         <button id="tomenu" class="btn alt"><svg class="i"><use href="#i-home"/></svg><span>Menu</span></button>
       </div>
     </div>

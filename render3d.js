@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   const R3D = window.R3D = { ok: false, err: '' };
-  let gl, cvs, prog, U = {}, buf, H = null, FR = null;
+  let gl, cvs, prog, U = {}, buf, H = null, FR = null; const AL = {};
   const STR = 11;                                                     // floats per vertex: pos3 nrm3 rgba4 glow1
   class Batch {
     constructor() { this.a = new Float32Array(STR * 30000); this.n = 0; }
@@ -37,9 +37,10 @@
     const l = Math.hypot(nx, ny, nz); if (l < 1e-9) return; nx /= l; ny /= l; nz /= l;
     if (rf && rf.d) { if (nx * rf.d[0] + ny * rf.d[1] + nz * rf.d[2] < 0) { nx = -nx; ny = -ny; nz = -nz; } }
     else if (rf) { const rx = tx(rf[0], rf[1], rf[2]), ry = ty(rf[0], rf[1], rf[2]), rz = tz(rf[0], rf[1], rf[2]); if (nx * (ax - rx) + ny * (ay - ry) + nz * (az - rz) < 0) { nx = -nx; ny = -ny; nz = -nz; } }
-    const b = cA < 1 ? TR : B; b.need(3); const a = b.a; let o = b.n * STR; b.n += 3;
-    const pts = [ax, ay, az, bx, by, bz, cx, cy, cz], cs = [c0, c1 || c0, c2 || c0];
-    for (let k = 0; k < 3; k++) { const c = cs[k]; a[o++] = pts[k * 3]; a[o++] = pts[k * 3 + 1]; a[o++] = pts[k * 3 + 2]; a[o++] = nx; a[o++] = ny; a[o++] = nz; a[o++] = c[0] / 255; a[o++] = c[1] / 255; a[o++] = c[2] / 255; a[o++] = cA; a[o++] = cE; }
+    const b = cA < 1 ? TR : B; b.need(3); const a = b.a; let o = b.n * STR; b.n += 3, c1 = c1 || c0, c2 = c2 || c0;
+    a[o] = ax; a[o + 1] = ay; a[o + 2] = az; a[o + 3] = nx; a[o + 4] = ny; a[o + 5] = nz; a[o + 6] = c0[0] / 255; a[o + 7] = c0[1] / 255; a[o + 8] = c0[2] / 255; a[o + 9] = cA; a[o + 10] = cE; o += STR;
+    a[o] = bx; a[o + 1] = by; a[o + 2] = bz; a[o + 3] = nx; a[o + 4] = ny; a[o + 5] = nz; a[o + 6] = c1[0] / 255; a[o + 7] = c1[1] / 255; a[o + 8] = c1[2] / 255; a[o + 9] = cA; a[o + 10] = cE; o += STR;
+    a[o] = cx; a[o + 1] = cy; a[o + 2] = cz; a[o + 3] = nx; a[o + 4] = ny; a[o + 5] = nz; a[o + 6] = c2[0] / 255; a[o + 7] = c2[1] / 255; a[o + 8] = c2[2] / 255; a[o + 9] = cA; a[o + 10] = cE;
   }
   const quad = (p, q, r, s, c0, c1, c2, c3, rf) => { tri(p, q, r, c0, c1, c2, rf); tri(p, r, s, c0, c2, c3, rf); };
   const sh = (c, f) => [Math.min(255, c[0] * f), Math.min(255, c[1] * f), Math.min(255, c[2] * f)];
@@ -128,7 +129,7 @@ vec3 col=mix(lit,uFog,f);float a=vC.a*(1.0-f*0.0);gl_FragColor=vec4(col*a,a);}`;
   };
 
   /* ---------- the camera: world <-> view ---------- */
-  let CAM = null, lastT = 0, ema = 16, lastAdj = 0, sc = 1;
+  let CAM = null, lastT = 0, ema = 16, lastAdj = 0, sc = 1, lod = 1;
   function camSetup(f) {
     const { P, camH } = f, h = H, camX = h.S.camX, tP = Math.atan(h.sm(h.TR.th, P)), cT = Math.cos(tP), sT = Math.sin(tP), pd = h.CFG.playerD;
     const Xp = h.sm(h.TR.X, P), Ep = h.sm(h.TR.E, P);
@@ -156,6 +157,14 @@ vec3 col=mix(lit,uFog,f);float a=vC.a*(1.0-f*0.0);gl_FragColor=vec4(col*a,a);}`;
   function rock(r, c, sq) { sph(0, r * (sq || 0.6) * 0.8, 0, r, r * (sq || 0.6), r * 0.9, c, 5, 3, sh(c, 0.7)); }
   function crystal(h, w, c, e) { const sv = [cA, cE]; setMat(1, e || 0.25); cyl(0, 0, 0, h * 0.7, w, w * 0.8, 5, c, sh(c, 0.85)); cyl(0, 0, h * 0.7, h, w * 0.8, 0, 5, sh(c, 1.2)); setMat(sv[0], sv[1]); }
   const DEC = {
+
+    tuft: (C, ri) => { const c = mixc(LEAF[ri] || LEAF.forest, C.s1, 0.35); for (let i = 0; i < 5; i++) { const a = i / 5 * 6.28 + 0.4, l = 0.38 + 0.14 * (i % 2); limb([Math.cos(a) * 0.05, 0, Math.sin(a) * 0.05], [Math.cos(a) * 0.16 + Math.sin(H.S.t * 1.7 + a) * 0.03, l, Math.sin(a) * 0.16], 0.03, sh(c, 0.9 + 0.1 * (i % 2)), 0.0); } },
+    pebbles: (C) => { rock(0.22, sh(C.s1, 0.8), 0.6); mpush(); mT(0.35, 0, 0.18); rock(0.14, sh(C.s2, 0.9), 0.6); mpop(); mpush(); mT(-0.2, 0, -0.25); rock(0.1, sh(C.s1, 1.0), 0.6); mpop(); },
+    snowclump: (C) => { sph(0, 0.12, 0, 0.5, 0.26, 0.4, SNOW, 6, 3, sh(SNOW, 0.86)); sph(0.35, 0.08, 0.1, 0.3, 0.16, 0.26, SNOW, 5, 3, sh(SNOW, 0.86)); },
+    glowshard: (C) => { const sv = [cA, cE]; setMat(1, 0.65); cyl(0, 0, 0, 0.5, 0.07, 0, 4, sh(C.line, 1.2)); mpush(); mT(0.15, 0, 0.08); mRZ(-0.3); cyl(0, 0, 0, 0.3, 0.05, 0, 4, sh(C.line, 1.1)); mpop(); setMat(sv[0], sv[1]); },
+    shell: (C) => { sph(0, 0.06, 0, 0.18, 0.08, 0.16, [255, 200, 190], 6, 3); },
+    dryshrub: (C) => { const c = [150, 120, 74]; for (let i = 0; i < 4; i++) { const a = i / 4 * 6.28; limb([0, 0, 0], [Math.cos(a) * 0.3, 0.45, Math.sin(a) * 0.3], 0.03, c, 0.01); } },
+    emberbit: (C) => { const sv = [cA, cE]; rock(0.18, [60, 40, 40], 0.7); setMat(1, 0.8); sph(0, 0.2, 0, 0.06, 0.06, 0.06, [255, 140, 50], 4, 2); setMat(sv[0], sv[1]); },
     pine: (C, ri, r) => tree(5.4, 1.35, LEAF.frost, 4, WOOD, true), cypress: (C) => tree(5.6, 0.95, LEAF.swamp, 4),
     oak: (C, ri) => { cyl(0, 0, 0, 1.7, 0.2, 0.3, 5, WOOD); sph(0, 2.5, 0, 1.55, 1.2, 1.45, LEAF[ri] || LEAF.forest, 6, 4); sph(0.6, 3.1, 0.2, 0.9, 0.7, 0.9, sh(LEAF[ri] || LEAF.forest, 1.12), 5, 3); },
     ctree: (C, ri) => { cyl(0, 0, 0, 1.4, 0.16, 0.22, 5, WOOD); sph(0, 2.2, 0, 1.2, 1.2, 1.2, LEAF[ri] || LEAF.forest, 6, 4); },
@@ -213,13 +222,21 @@ vec3 col=mix(lit,uFog,f);float a=vC.a*(1.0-f*0.0);gl_FragColor=vec4(col*a,a);}`;
     lander: (C) => { box(-0.7, 0.7, 0.8, 1.7, -0.7, 0.7, [226, 200, 120]); for (const [x, z] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) limb([x * 0.5, 0.9, z * 0.5], [x, 0, z], 0.05, [190, 190, 200]); }
   };
   DEC.umbrella = DEC.umbrella; DEC.ctree = DEC.ctree;
+  const WIDE = { pine: 1.4, oak: 1.9, ctree: 1.3, cypress: 1.1, glowtree: 1.2, palm: 1.7, mesa: 3.3, glacier: 2.2, castle: 2.6, shop: 2.7, tower: 1.3, planetoid: 1.8, satellite: 2.2, drift: 2.0, boulder: 1.3, car: 2.6, cube: 1.0, billboard: 1.8, ruin: 1.5, bigshroom: 1.8, wave: 1.7, boat: 1.8, wreck: 1.8, pillar: 1.0, crater: 1.9, pond: 1.9, lavapool: 2.2, deer: 1.0 };
   const SPIN = {}; 'pine oak ctree cypress glowtree deadtree palm rock boulder beachrock moonrock obsid asteroid rubble crater glacier drift spike crystal crystalcl shroom bigshroom glowshroom bush flower reeds cactus stump log pond lavapool vent stalagmite mesa wave planetoid orb cube'.split(' ').forEach(k => SPIN[k] = 1);
-  function decorModel(kind, size, ph, C, ri, RM) {
-    const f = DEC[kind] || DEC.rock; mpush(); mRY(SPIN[kind] ? ph : (ph - 3.14) * 0.08); mS(size, size, size);
+  const SWAY = { pine: 0.5, oak: 0.9, ctree: 0.9, cypress: 0.4, palm: 1.2, glowtree: 0.6, deadtree: 0.15, tuft: 2.2, reeds: 2.0, flower: 1.8, bush: 0.8, cactus: 0.1, flagpole: 0.5, umbrella: 0.3, shroom: 0.2, bigshroom: 0.15 };
+  const TALL = { pine: 5.4, cypress: 5.6, oak: 3.6, ctree: 3, palm: 3.4, deadtree: 3, glowtree: 3.5, tower: 5.5, pillar: 4.9, mesa: 5.5, glacier: 4.6, castle: 5.8, cactus: 2.4, lamp: 3.5, pole: 4, pylon: 4.4, antenna: 5, billboard: 4.6, bigshroom: 3, flagpole: 4, spike: 3, stalagmite: 2.4, shop: 2.6, ruin: 3.5, crystalcl: 2.4, boulder: 1.6, obsid: 1.4 };
+  const WIND = { neon: 0.25, cave: 0.1, city: 0.45, moon: 0, cosmic: 0.2 };
+  function decorModel(kind, size, ph, C, ri, RM, z) {
+    const f = DEC[kind] || DEC.rock, sw = SWAY[kind];
+    const th = TALL[kind];
+    if (th && size * th > 1.6) { const ln = size * th * 0.8, a = -Math.atan2(0.6, 0.8); mpush(); mT(0, 0.02, 0); mRY(a); blob(ln * 0.45, 0, ln * 0.55, size * (WIDE[kind] || 1.2) * 0.55, 0.2, 0.0); mpop(); }
+    mpush(); mRY(SPIN[kind] ? ph : (ph - 3.14) * 0.08);
+    if (sw) { const wd = (WIND[RM && RM.id] == null ? 1 : WIND[RM.id]), t = H.S.t, k = sw * wd * 0.05 * (Math.sin(t * 1.5 + (z || 0) * 0.35 + ph) + 0.55 * Math.sin(t * 3.1 + ph * 2) + 0.9); mmul([1, k, 0, 0, 1, 0, 0, k * 0.4, 1]); }
+    mS(size, size, size);
     if (kind === 'pine' && RM && RM.id !== 'frost') { const sv = LEAF.frost; LEAF.frost = LEAF[RM.id] || LEAF.forest; f(C, ri, ph); LEAF.frost = sv; } else f(C, ri, ph);
     mpop();
   }
-
   /* ---------- gameplay things ---------- */
   const SKC = { frost: [172, 226, 250], cave: [74, 92, 112], volcano: [66, 52, 90], cosmic: [136, 92, 250], moon: [214, 214, 228], ember: [96, 160, 72], swamp: [112, 78, 48], forest: [112, 78, 48], city: [226, 170, 40], waste: [150, 70, 46], beach: [226, 196, 140] };
   const ROCKC = { ember: [150, 96, 66], moon: [160, 160, 176], cosmic: [112, 98, 138], beach: [228, 198, 142], glade: [186, 120, 226], volcano: [112, 58, 44], neon: [90, 60, 160] };
@@ -265,7 +282,15 @@ vec3 col=mix(lit,uFog,f);float a=vC.a*(1.0-f*0.0);gl_FragColor=vec4(col*a,a);}`;
       if (o.type === 'bar') { box(-w, -w + 0.1, 0, t.y0, 0, t.dep, C.wall); box(w - 0.1, w, 0, t.y0, 0, t.dep, C.wall); box(-w, w, t.y0, t.y1, 0, t.dep, col); hazardStripe(-w, w, t.y0 + 0.14, t.y1 - 0.14, 0); }
       else { box(-w, w, t.y0, t.y1, 0, t.dep, col); if (o.type === 'low') hazardStripe(-w, w, 0.3, 0.46, 0); else box(-w, w, 0, 0.16, -0.01, t.dep + 0.01, sh(col, 0.6)); }
     }
+    marker(o, t, C);
     mpop();
+  }
+  function marker(o, t, C) {                                                         // so no obstacle ever hides in the scenery: a hazard strip on the road in front + a beacon above
+    const w = t.w / 2, sv = [cA, cE]; setMat(1, 0.85);
+    const n = 6, sw = (w * 2) / n, tp = o.type === 'low' ? 0.9 : 0.8;
+    for (let i = 0; i < n; i++) box(-w + i * sw, -w + (i + 1) * sw, 0.0, 0.035, -tp, -0.15, i & 1 ? [255, 214, 60] : [255, 80, 50], i & 1 ? [255, 214, 60] : [255, 80, 50]);
+    if (o.type !== 'pit') { const hy = (o.type === 'bar' ? t.y1 : Math.max(t.y1, 0.9)) + 0.45 + 0.08 * Math.sin(H.S.t * 5 + o.z); mpush(); mT(0, hy, t.dep / 2); mRY(H.S.t * 2); cyl(0, 0, 0, 0.26, 0.17, 0, 4, [255, 90, 50], [255, 90, 50], 0.785); mpush(); mS(1, -1, 1); cyl(0, 0, 0, 0.18, 0.17, 0, 4, [255, 160, 60], [255, 160, 60], 0.785); mpop(); mpop(); }
+    setMat(sv[0], sv[1]);
   }
   function special(o, C, t, rid) {
     const w = t.w / 2; mpush(); roadMat(o.z, o.x, 0);
@@ -297,6 +322,7 @@ vec3 col=mix(lit,uFog,f);float a=vC.a*(1.0-f*0.0);gl_FragColor=vec4(col*a,a);}`;
       else if (rid === 'cosmic') { box(-w, w, 0.5, 1.45, 0, t.dep, [130, 100, 255]); box(-w + 0.15, w - 0.15, 1.45, 1.9, 0.05, t.dep - 0.05, [122, 230, 255]); const sv = [cA, cE]; setMat(1, 1); box(-w + 0.22, -w + 0.38, 0.1, 0.5, 0.1, 0.4, [255, 160, 70]); box(w - 0.38, w - 0.22, 0.1, 0.5, 0.1, 0.4, [255, 160, 70]); setMat(sv[0], sv[1]); }
       else { box(-w, w, 0, 2.0, 0, t.dep, C.bar); box(-w, w, 0, 0.18, -0.01, t.dep + 0.01, C.wall); for (let k = 0; k < 3; k++) box(-w + 0.05, w - 0.05, 0.5 + k * 0.5, 0.64 + k * 0.5, -0.012, 0.002, [255, 255, 255]); }
     }
+    if (o.type === 'pit' || o.type === 'slider') marker(o, t, C);
     mpop();
   }
   function drawCoinReal(c) {                                                       // a coin = a short cylinder whose axis is x (spins about y)
@@ -354,6 +380,73 @@ vec3 col=mix(lit,uFog,f);float a=vC.a*(1.0-f*0.0);gl_FragColor=vec4(col*a,a);}`;
     box(-2.5, 0, 3.4, 3.7, 0, 0.6, A.deco2); box(0, 2.5, 3.4, 3.7, 0, 0.6, Bc.deco2); const sv = [cA, cE]; setMat(1, 0.8); box(-2, 2, 3.25, 3.4, 0.15, 0.25, st.glow, st.glow); setMat(sv[0], sv[1]); mpop();
   }
 
+
+  /* ---------- runner body: smoothed pose state, two-bone IK, gait, dust ---------- */
+  const PL = { air: 0, sl: 0, t: 0, dt: 0, step: [0, 0], land: false };
+  function plUpdate(S, airT, slT) {
+    const dt = clamp(S.t - PL.t, 0, 0.05); PL.dt = dt; PL.t = S.t; const k = 1 - Math.exp(-dt * 13);
+    PL.air += (airT - PL.air) * k; PL.sl += (slT - PL.sl) * k;
+  }
+  function ik(A, B, l1, l2, pole) {
+    let dx = B[0] - A[0], dy = B[1] - A[1], dz = B[2] - A[2], d = Math.hypot(dx, dy, dz) || 1e-6; d = Math.min(d, l1 + l2 - 1e-3);
+    const u = [dx / Math.hypot(dx, dy, dz) || 0, dy / Math.hypot(dx, dy, dz) || 0, dz / Math.hypot(dx, dy, dz) || 0], a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+    const pd = pole[0] * u[0] + pole[1] * u[1] + pole[2] * u[2]; let px = pole[0] - u[0] * pd, py = pole[1] - u[1] * pd, pz = pole[2] - u[2] * pd; const pl = Math.hypot(px, py, pz) || 1; px /= pl; py /= pl; pz /= pl;
+    return [A[0] + u[0] * a + px * hh, A[1] + u[1] * a + py * hh, A[2] + u[2] * a + pz * hh];
+  }
+  const lerpA = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  function blendPose(a, b, t) { if (t < 0.002) return a; return { hip: a.hip + (b.hip - a.hip) * t, lean: a.lean + (b.lean - a.lean) * t, twist: a.twist * (1 - t) + b.twist * t, fL: lerpA(a.fL, b.fL, t), fR: lerpA(a.fR, b.fR, t), hL: lerpA(a.hL, b.hL, t), hR: lerpA(a.hR, b.hR, t) }; }
+  function poseRun(ph) {                                                         // a proper stride: swing leg lifts and reaches, stance leg pushes back
+    const o = { hip: 0.475 + 0.03 * Math.cos(2 * ph), lean: 0.16, twist: 0.16 * Math.sin(ph) };
+    for (const sd of [-1, 1]) {
+      const th = ph + (sd > 0 ? 0 : Math.PI), ta = th + Math.PI, lift = Math.pow(Math.max(0, Math.cos(th)), 1.3) * 0.22;
+      const foot = [sd * 0.085, 0.05 + lift, 0.3 * Math.sin(th) - 0.02 * Math.cos(2 * th)], hand = [sd * 0.25, 0.04 + 0.07 * Math.max(0, Math.cos(ta)), 0.34 * Math.sin(ta) + 0.06];
+      if (sd < 0) { o.fL = foot; o.hL = hand; } else { o.fR = foot; o.hR = hand; }
+    }
+    return o;
+  }
+  function poseAir(S) { const f = clamp(-S.vy / 9, 0, 1), up = clamp(S.vy / 9, 0, 1); return { hip: 0.56, lean: 0.1 - 0.04 * f, twist: 0, fL: [-0.085, 0.3 - 0.06 * f, 0.4], fR: [0.085, 0.15 + 0.05 * up, -0.24], hL: [-0.3 - 0.1 * f, 0.5 + 0.06 * up, 0.32], hR: [0.3 + 0.1 * f, 0.3 + 0.1 * up, -0.2] }; }
+  function poseSlide() { return { hip: 0.2, lean: -1.05, twist: 0, fL: [-0.1, 0.12, 0.85], fR: [0.1, 0.12, 0.85], hL: [-0.17, 0.0, 0.3], hR: [0.17, 0.0, 0.3] }; }
+  /* dust: puffs thrown up at every footfall, a burst on landing, a spray while sliding. They live in road coordinates, so the runner leaves them behind. */
+  const DUST = R3D.dust = [];
+  function puff(z, x, y, vx, vy, vz, life, r) { if (DUST.length < 90) DUST.push({ z, x, y, vx, vy, vz, life, age: 0, r }); }
+  function footDust(S, ph, pz) {
+    if (PL.dt <= 0) return;
+    const gnd = S.py < 0.08 && !S.veh;
+    for (let i = 0; i < 2; i++) {
+      const sd = i ? 1 : -1, n = Math.floor((ph + (sd > 0 ? 0 : Math.PI) - Math.PI / 2) / (2 * Math.PI));
+      if (n !== PL.step[i]) { PL.step[i] = n; if (gnd && PL.sl < 0.5 && S.vel > 3) { const q = clamp(S.vel / 22, 0.4, 1.2); for (let k = 0; k < 4; k++) puff(S.dist + 0.12, S.px + sd * 0.09 + (Math.random() - 0.5) * 0.12, 0.05, (Math.random() - 0.5) * 0.9, 0.45 + Math.random() * 0.6, -0.4 - Math.random() * 0.8, 0.5 + Math.random() * 0.3, 0.11 * q); } }
+    }
+    if (gnd && PL.sl > 0.5 && S.vel > 3 && Math.random() < PL.dt * 40) puff(S.dist + 0.5, S.px + (Math.random() - 0.5) * 0.4, 0.06, (Math.random() - 0.5) * 1.6, 0.4 + Math.random() * 0.6, -0.8 - Math.random(), 0.5, 0.17);
+    if (PL.land) { PL.land = false; for (let k = 0; k < 9; k++) { const a = k / 9 * 6.28; puff(S.dist + 0.1, S.px + Math.cos(a) * 0.15, 0.05, Math.cos(a) * 1.6, 0.4 + Math.random() * 0.4, Math.sin(a) * 1.4 - 0.3, 0.6, 0.18); } }
+  }
+  function drawDust(C, rid) {
+    const dt = PL.dt, glow = { neon: 1, cave: 1, cosmic: 1, volcano: 1 }[rid] ? 0.8 : 0.6, col = glow ? sh(C.line, 1.15) : mixc(C.s1, [255, 255, 255], 0.62);
+    for (let i = DUST.length - 1; i >= 0; i--) {
+      const p = DUST[i]; p.age += dt; if (p.age >= p.life) { DUST.splice(i, 1); continue; }
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vy *= 1 - dt * 2; p.vx *= 1 - dt * 2.5;
+      const t = p.age / p.life, r = p.r * (1 + t * 2.6), sv = [cA, cE]; setMat(clamp(0.8 * (1 - t) * (1 - t * 0.3), 0, 1), glow);
+      mpush(); roadMat(p.z, p.x, p.y); sph(0, 0, 0, r, r * 0.8, r, col, 6, 4, col); mpop(); setMat(sv[0], sv[1]);
+    }
+  }
+
+
+  /* ---------- the air: drifting snow, embers, spores, fireflies... they hang in the world, so you run through them ---------- */
+  const AMB = [], AK = {
+    frost: { n: 34, c: [255, 255, 255], e: 0.5, vy: -0.7, vx: 0.4, r: 0.05 }, ember: { n: 26, c: [255, 150, 60], e: 1, vy: 0.9, vx: 0.4, r: 0.04 }, neon: { n: 30, c: null, e: 1, vy: 0.15, vx: 0.2, r: 0.05 },
+    cave: { n: 28, c: [120, 255, 210], e: 1, vy: 0.2, vx: 0.1, r: 0.045 }, swamp: { n: 26, c: [230, 255, 120], e: 1, vy: 0.1, vx: 0.15, r: 0.05, blink: 1 }, city: { n: 18, c: [255, 255, 240], e: 0.4, vy: 0.1, vx: 0.5, r: 0.03 },
+    waste: { n: 26, c: [210, 170, 120], e: 0.3, vy: 0.1, vx: 1.6, r: 0.05 }, forest: { n: 26, c: [255, 240, 150], e: 1, vy: 0.1, vx: 0.2, r: 0.045, blink: 1 }, beach: { n: 18, c: [255, 255, 255], e: 0.6, vy: 0.2, vx: 0.5, r: 0.04 },
+    moon: { n: 14, c: [220, 220, 240], e: 0.5, vy: 0.05, vx: 0.1, r: 0.03 }, cosmic: { n: 32, c: [190, 150, 255], e: 1, vy: 0.1, vx: 0.2, r: 0.05 }, glade: { n: 30, c: [255, 170, 230], e: 1, vy: 0.25, vx: 0.2, r: 0.05 }, volcano: { n: 30, c: [255, 120, 50], e: 1, vy: 0.8, vx: 0.4, r: 0.045 }
+  };
+  function ambient(C, RM, P) {
+    const k = AK[RM.id]; if (!k) return; const dt = PL.dt, S = H.S;
+    for (let i = AMB.length - 1; i >= 0; i--) { const p = AMB[i]; p.age += dt; p.x += (k.vx * 0.5 + Math.sin(S.t * 0.8 + p.ph) * 0.3) * dt; p.y += (k.vy + Math.sin(S.t * 1.1 + p.ph * 2) * 0.15) * dt; if (p.age > p.life || p.z < P - 4 || p.y > 8 || p.y < -0.5) AMB.splice(i, 1); }
+    let tries = 0; while (AMB.length < k.n && tries++ < 12) AMB.push({ z: P + 4 + Math.random() * 62, x: (Math.random() - 0.5) * 22, y: Math.random() * 5.5, ph: Math.random() * 6.28, age: 0, life: 6 + Math.random() * 6 });
+    for (const p of AMB) {
+      const f = Math.min(1, p.age * 1.5, (p.life - p.age) * 1.5), bl = k.blink ? 0.45 + 0.55 * Math.max(0, Math.sin(S.t * 3 + p.ph * 3)) : 1, col = k.c || (p.ph > 3.14 ? sh(C.line, 1.2) : [255, 90, 220]), sv = [cA, cE];
+      setMat(clamp(f * bl * 0.9, 0, 1), k.e); mpush(); roadMat(p.z, p.x, p.y); sph(0, 0, 0, k.r, k.r, k.r, col, 4, 2, col); mpop(); setMat(sv[0], sv[1]);
+    }
+  }
+
   /* ---------- the player ---------- */
   function drawPlayer(C) {
     const S = H.S, CFG = H.CFG; if (S.grace > 0 && Math.floor(S.t * 16) % 2) return;
@@ -362,6 +455,7 @@ vec3 col=mix(lit,uFog,f);float a=vC.a*(1.0-f*0.0);gl_FragColor=vec4(col*a,a);}`;
     const oc = H.eqItem('outfit').c, jacket = oc[0], hat = oc[1], pants = oc[2], skin = [244, 199, 161], boot = [46, 46, 56], scarf = [200, 80, 70];
     mpush(); mT(S.px - H.camX, y - H.camH + 0, CFG.playerD - 0.55 * wu);
     const bk = S.bank || 0; mT(0, 0.5, 0); mRZ(-bk * 0.9); mT(0, -0.5, 0);
+    const wasAir = PL.air > 0.5; plUpdate(S, (S.py > 0.12 && vt !== 'wings') ? 1 : 0, (sliding && !vt) ? 1 : 0); if (wasAir && S.py <= 0.12 && PL.dt > 0) PL.land = true;
     const sq = 1 - 0.22 * S.squash;
     blob(0, 0, 0.5 * clamp(1 - S.py * 0.2, 0.5, 1), 0.38, 0.32 * clamp(1 - S.py * 0.3, 0.3, 1), -y + 0.025);
     mpush(); mS(1, sq, 1);
@@ -406,22 +500,26 @@ vec3 col=mix(lit,uFog,f);float a=vC.a*(1.0-f*0.0);gl_FragColor=vec4(col*a,a);}`;
         torso(base + 0.1, base + 0.58, 0.1); head(base + 0.76, 0.12);
         for (const sd of [-1, 1]) { limb([sd * 0.19, base + 0.5, -0.08], [sd * 0.16, base + 0.28, 0.38], 0.07, jacket); sph(sd * 0.15, base + 0.26, 0.42, 0.05, 0.05, 0.05, hat, 5, 3); }
       }
-    } else if (sliding) {
-      for (const sd of [-1, 1]) { limb([sd * 0.09, 0.2, 0], [sd * 0.1, 0.12, 0.8], 0.1, pants); sph(sd * 0.1, 0.12, 0.86, 0.075, 0.075, 0.075, boot, 5, 3); }
-      torso(0.2, 0.5, -0.22); head(0.66, -0.25);
-      for (const sd of [-1, 1]) { limb([sd * 0.2, 0.45, -0.2], [sd * 0.17, 0.22, 0.2], 0.07, jacket); sph(sd * 0.17, 0.2, 0.24, 0.05, 0.05, 0.05, hat, 5, 3); }
     } else {
-      const bob = air ? 0 : Math.abs(Math.cos(ph)) * 0.05, hipY = 0.5 + bob;
+      const pz = blendPose(blendPose(poseRun(ph), poseAir(S), PL.air), poseSlide(), PL.sl);
       for (const sd of [-1, 1]) {
-        const f = air ? sd * 0.5 : sd * sw, lift = Math.max(0, -f) * 0.22, fz = f * 0.55;
-        const knee = [sd * 0.08, 0.28 + lift * 0.5 + bob * 0.5, fz * 0.5], foot = [sd * 0.085, 0.03 + lift, fz];
-        limb([sd * 0.07, hipY - 0.02, 0], knee, 0.1, pants); limb(knee, foot, 0.085, pants); sph(sd * 0.085, 0.05 + lift, fz + 0.04, 0.075, 0.07, 0.1, boot, 5, 3);
+        const F = sd < 0 ? pz.fL : pz.fR, Hp = [sd * 0.07, pz.hip - 0.02, 0], K = ik(Hp, F, 0.27, 0.27, [0, 0, 1]);
+        limb(Hp, K, 0.1, pants, 0.09); limb(K, F, 0.085, pants, 0.075); sph(F[0], F[1] + 0.01, F[2] + 0.05, 0.075, 0.07, 0.115, boot, 5, 3);
       }
-      torso(hipY, hipY + 0.42, 0.04); head(hipY + 0.6, 0.06);
+      mpush(); mT(0, pz.hip, 0); mRX(pz.lean); mRY(pz.twist);
+      box(-0.12, 0.12, 0.05, 0.38, -0.2, -0.09, sh(hat, 0.8));
+      mpush(); mS(1, 1, 0.72); cyl(0, 0, 0, 0.42, 0.17, 0.24, 6, jacket, sh(jacket, 0.78)); mpop();
+      limb([-0.14, 0.03, 0], [0.14, 0.03, 0], 0.05, pants);
+      mpush(); mT(0, 0.42, 0); mRY(-pz.twist * 0.8); mRX(-pz.lean * 0.55 + 0.05);
+      sph(0, 0.19, 0, 0.135, 0.135, 0.135, skin, 6, 4); sph(0, 0.21, -0.005, 0.15, 0.13, 0.15, hat, 7, 3); cyl(0, 0, 0.17, 0.22, 0.155, 0.15, 8, sh(hat, 0.78)); sph(0, 0.38, 0, 0.045, 0.045, 0.045, sh(hat, 1.15), 4, 2);
+      limb([-0.1, 0.05, -0.02], [0.1, 0.05, -0.02], 0.045, scarf);
+      mpop();
       for (const sd of [-1, 1]) {
-        const f = air ? -sd * 0.5 : -sd * sw, sh1 = [sd * 0.19, hipY + 0.4, -0.04], el = [sd * 0.25, hipY + 0.22 + Math.max(0, f) * 0.06, f * 0.3], hd = [sd * 0.22, hipY + 0.1 + Math.max(0, f) * 0.1, f * 0.55];
-        limb(sh1, el, 0.07, jacket); limb(el, hd, 0.065, jacket); sph(hd[0], hd[1], hd[2], 0.05, 0.05, 0.05, hat, 5, 3);
+        const Sh = [sd * 0.19, 0.38, 0], Hd = sd < 0 ? pz.hL : pz.hR, E = ik(Sh, Hd, 0.2, 0.2, [sd * 0.5, -0.1, -0.9]);
+        limb(Sh, E, 0.075, jacket, 0.065); limb(E, Hd, 0.065, jacket, 0.06); sph(Hd[0], Hd[1], Hd[2], 0.055, 0.055, 0.055, hat, 5, 3);
       }
+      mpop();
+      footDust(S, ph, pz);
     }
     mpop();
     if (st && st.type === 'rocket') { const fl = 0.55 + 0.25 * Math.sin(S.t * 45), fade = clamp(1 - st.t / 2.4, 0.2, 1), sv = [cA, cE]; setMat(1, 1); cyl(0, 0.0, -fl * fade * 1.6, 0.1, 0, 0.26, 6, [255, 120, 30]); cyl(0, 0.0, -fl * fade, 0.1, 0, 0.14, 6, [255, 235, 120]); setMat(sv[0], sv[1]); }
@@ -431,6 +529,13 @@ vec3 col=mix(lit,uFog,f);float a=vC.a*(1.0-f*0.0);gl_FragColor=vec4(col*a,a);}`;
   function wedge2(sc) { const c = sh(sc, 1.15); quad([-0.4, 0.15, 0.7], [0.4, 0.15, 0.7], [0.3, 0.3, 1.0], [-0.3, 0.3, 1.0], sc, sc, c, c); box(-0.3, 0.3, 0.24, 0.3, 0.7, 1.0, c); }
 
   /* ---------- the ground ---------- */
+
+  /* ---------- the landscape: hills beside the road that grow with distance, soft edges, patchy colour ---------- */
+  const HILL = { neon: 0.5, swamp: 0.45, beach: 0.6, city: 0.3, frost: 1.1, ember: 1.2, forest: 1, glade: 1.1, volcano: 1.4, moon: 0.9, cosmic: 1, cave: 0.7, waste: 0.8 };
+  function vn(a, b) { const ia = Math.floor(a), ib = Math.floor(b), fa = a - ia, fb = b - ib, u = fa * fa * (3 - 2 * fa), v = fb * fb * (3 - 2 * fb), q = (x, y) => hf(x * 12.9898 + y * 78.233 + 0.5); return q(ia, ib) * (1 - u) * (1 - v) + q(ia + 1, ib) * u * (1 - v) + q(ia, ib + 1) * (1 - u) * v + q(ia + 1, ib + 1) * u * v; }
+  function terrainY(z, x, rid) { const ax = Math.abs(x); if (ax < 2) return 0; const t = clamp((ax - 2) / 16, 0, 1), s = x < 0 ? -1 : 1, n = vn(z * 0.03 + s * 7.3, ax * 0.07) * 0.7 + vn(z * 0.08 + s * 2.1, ax * 0.17) * 0.3; return (n - 0.38) * 7 * (HILL[rid] || 1) * t * t; }
+  const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const XS = [1.5, 1.9, 2.7, 3.8, 5.5, 8, 12, 18, 28, 45, 70], HARD = { curbstone: 1, beam: 1, lava: 1 };
   const EDGE = {                       // edge style -> [width, height, colour fn, glow]
     snow: [0.6, 0.18, C => SNOW, 0], rock: [0.5, 0.14, C => sh(C.s1, 0.7), 0], moss: [0.45, 0.14, C => [96, 132, 60], 0], curbstone: [0.38, 0.16, C => [200, 202, 210], 0], dust: [0.4, 0.1, C => [210, 210, 226], 0],
     beam: [0.12, 0.1, C => sh(C.line, 1.25), 1], lava: [0.5, 0.1, C => sh(C.line, 1.1), 0.7], rubble: [0.4, 0.14, C => sh(C.s2, 0.7), 0], grass: [0.35, 0.12, C => [92, 158, 64], 0], foam: [0.5, 0.06, C => [236, 248, 255], 0.2], bloom: [0.35, 0.12, C => sh(C.line, 1.1), 0.2]
@@ -443,17 +548,33 @@ vec3 col=mix(lit,uFog,f);float a=vC.a*(1.0-f*0.0);gl_FragColor=vec4(col*a,a);}`;
     for (let i = 0; i < zs.length; i++) { const v = [0, 0, 0, 0]; toView(zs[i], 0, 0, v); const d = v[3]; st.push({ z: zs[i], x: v[0], y: v[1], zz: v[2], nx: Math.cos(d), nz: -Math.sin(d) }); }
     const UPD = { d: [0, 1, 0] };
     const pt = (b, x, y) => [b.x + b.nx * x, b.y + y, b.zz + b.nz * x];
-    const neon = RM.id === 'neon', ice = RDt === 'ice';
+    const neon = RM.id === 'neon', ice = RDt === 'ice', GC = {};
     for (let i = 0; i < st.length - 1; i++) {
       const a = st[i], b = st[i + 1], len = i === 0 ? 3 : (b.z - a.z), idx = Math.floor(a.z / (b.z - a.z > 3.5 ? (b.z - a.z) : 3)) & 1, zm = (a.z + b.z) / 2, bd = h.bordInfo(zm);
-      const Cb = bd ? h.borderPal(bd, C) : C, road = idx ? Cb.g1 : Cb.g2, side = idx ? Cb.s1 : Cb.s2, sideL = idx ? Cb.l1 : Cb.l2;
+      const Cb = bd ? h.borderPal(bd, C) : C; let road = idx ? Cb.g1 : Cb.g2, side = idx ? Cb.s1 : Cb.s2, sideL = idx ? Cb.l1 : Cb.l2;
+      const dk = (c) => (c[0] + c[1] + c[2]) / 3; if (dk(road) < 70) { const q = clamp((70 - dk(road)) / 70, 0, 1) * 0.5 + (neon ? 0.12 : 0); road = mixc(road, mixc(C.line, [255, 255, 255], 0.2), q * 0.5); road = sh(road, 1.0 + q * 0.5); }
       const up = UPD;
-      // ground, the road, the banks
-      const gq = (xa, xb, c) => { quad(pt(a, xa, 0), pt(a, xb, 0), pt(b, xb, 0), pt(b, xa, 0), c, c, c, c, up); };
-      gq(-70, -1.5, sideL); gq(1.5, 70, side); gq(-1.5, 1.5, road);
-      const ed = EDGE[E];
+      // ground: road + soft verge + rolling land, vertex colours blend instead of changing at a line
+      const rid = RM.id, hard = HARD[E], ed = EDGE[E], softE = ed && !hard;
+      quad(pt(a, -1.5, 0), pt(a, 1.5, 0), pt(b, 1.5, 0), pt(b, -1.5, 0), road, road, road, road, up);
+      const lf = (c) => { const q = dk(c) < 70 ? clamp((70 - dk(c)) / 70, 0, 1) * 0.5 + (neon ? 0.12 : 0) : 0; return q ? sh(mixc(c, C.line, q * 0.22), 1 + q * 0.5) : c; };
+      const rAvg = lf(mixc(Cb.g1, Cb.g2, 0.5)), gv = (bd0, bi, j, sg) => {
+        const key = bi * 64 + j + (sg > 0 ? 32 : 0); let v = GC[key]; if (v) return v;
+        const ax = XS[j], z = bd0.z, water = RM.waterL && sg < 0, Cq = h.bordInfo(z) ? h.borderPal(h.bordInfo(z), C) : C;
+        let y = water ? -0.2 : terrainY(z, ax * sg, rid); if (softE) y += ed[1] * 1.7 * (j === 1 ? 1 : j === 2 ? 0.5 : 0);
+        const s1 = lf(sg < 0 ? Cq.l1 : Cq.s1), s2 = lf(sg < 0 ? Cq.l2 : Cq.s2), n = vn(z * 0.05 + sg * 3.1, ax * 0.1), pn = vn(z * 0.31 + sg, ax * 0.5 + 4) - 0.5;
+        let col = mixc(s1, s2, n); col = sh(col, 0.9 + clamp(y, -1, 5) * 0.03 + pn * 0.14);
+        const wob = (vn(z * 0.4 + sg, 9) - 0.5) * 0.6; col = mixc(lf(mixc(Cq.g1, Cq.g2, 0.5)), col, smooth(1.55 + wob, 3.3 + wob, ax));
+        if (softE) col = mixc(col, ed[2](C), (1 - smooth(1.55, 3.6, ax)) * 0.85);
+        return GC[key] = { y, col };
+      };
+      for (const sg of [-1, 1]) for (let j = 0; j < XS.length - 1; j++) {
+        const A0 = gv(a, i, j, sg), A1 = gv(a, i, j + 1, sg), B0 = gv(b, i + 1, j, sg), B1 = gv(b, i + 1, j + 1, sg), x0 = XS[j] * sg, x1 = XS[j + 1] * sg;
+        quad(pt(a, x0, A0.y), pt(a, x1, A1.y), pt(b, x1, B1.y), pt(b, x0, B0.y), A0.col, A1.col, B1.col, B0.col, up);
+      }
       for (const sg of [-1, 1]) {
         const x0 = sg < 0 ? -1.5 - (ed ? ed[0] : 0.22) : 1.5, x1 = sg < 0 ? -1.5 : 1.5 + (ed ? ed[0] : 0.22);
+        if (softE) continue;
         if (ed) { const c = ed[2](C), hgt = ed[1], sv = [cA, cE]; setMat(1, ed[3]); const inn = sg < 0 ? x1 : x0, out = sg < 0 ? x0 : x1; quad(pt(a, x0, hgt), pt(a, x1, hgt), pt(b, x1, hgt), pt(b, x0, hgt), c, c, c, c, UPD); quad(pt(a, inn, 0), pt(a, inn, hgt), pt(b, inn, hgt), pt(b, inn, 0), sh(c, 0.7), sh(c, 0.95), sh(c, 0.95), sh(c, 0.7), { d: [-sg * a.nx, 0, -sg * a.nz] }); quad(pt(a, out, 0), pt(a, out, hgt), pt(b, out, hgt), pt(b, out, 0), sh(c, 0.7), sh(c, 0.95), sh(c, 0.95), sh(c, 0.7), { d: [sg * a.nx, 0, sg * a.nz] }); setMat(sv[0], sv[1]); }
         else { const c = idx ? sh(C.line, 1.15) : sh(C.line, 0.55), y = 0.012; quad(pt(a, x0, y), pt(a, x1, y), pt(b, x1, y), pt(b, x0, y), c, c, c, c, up); if (neon) { const sv = [cA, cE]; setMat(1, 0.9); quad(pt(a, sg * 1.5, 0.05), pt(a, sg * 1.56, 0.05), pt(b, sg * 1.56, 0.05), pt(b, sg * 1.5, 0.05), sh(C.line, 1.3), sh(C.line, 1.3), sh(C.line, 1.3), sh(C.line, 1.3), up); setMat(sv[0], sv[1]); } }
       }
@@ -477,7 +598,8 @@ vec3 col=mix(lit,uFog,f);float a=vC.a*(1.0-f*0.0);gl_FragColor=vec4(col*a,a);}`;
   const rgb = c => [c[0] / 255, c[1] / 255, c[2] / 255];
   R3D.draw = function (f) {
     if (!R3D.ok) return false;
-    { const now = performance.now(); if (lastT) { const dt = now - lastT; ema = ema * 0.93 + Math.min(dt, 120) * 0.07; if (ema > 37 && now - lastAdj > 2500 && sc > 0.56) { sc -= 0.15; lastAdj = now; ema = 22; } } lastT = now; }       // slow phone: render the 3D layer at lower resolution
+    { const now = performance.now(); if (lastT) { const dt = now - lastT; ema = ema * 0.93 + Math.min(dt, 120) * 0.07; if (ema > 37 && now - lastAdj > 2500 && sc > 0.56) { sc -= 0.15; lod = Math.max(0.35, lod - 0.22); lastAdj = now; ema = 22; } } lastT = now; }       // slow phone: render the 3D layer at lower resolution
+    const tStart = performance.now();
     const h = H, S = h.S, CFG = h.CFG, dpr = f.dpr * sc, w = Math.round(f.W * dpr), hh = Math.round(f.H * dpr);
     if (cvs.width !== w || cvs.height !== hh) { cvs.width = w; cvs.height = hh; }
     FR = f; h.camX = S.camX; h.camH = f.camH; camSetup(f); mReset(); OP.reset(); TR.reset(); B = OP; setMat(1, 0); C0 = f.C;
@@ -486,17 +608,25 @@ vec3 col=mix(lit,uFog,f);float a=vC.a*(1.0-f*0.0);gl_FragColor=vec4(col*a,a);}`;
     ground(C, RM, f);
     /* scenery, obstacles, pickups, far -> near is not needed (depth buffer), but transparent things are batched separately */
     const P = f.P;
+    const LOW = { frost: ['snowclump', 'pebbles', 'tuft'], ember: ['pebbles', 'dryshrub', 'emberbit'], neon: ['glowshard', 'pebbles'], cave: ['pebbles', 'glowshroom', 'glowshard'], swamp: ['reeds', 'tuft', 'pebbles'], city: ['pebbles', 'tuft', 'cone'], waste: ['pebbles', 'rubble', 'dryshrub'], forest: ['tuft', 'flower', 'bush', 'tuft'], beach: ['shell', 'tuft', 'pebbles'], moon: ['pebbles', 'moonrock'], cosmic: ['glowshard', 'pebbles'], glade: ['flower', 'tuft', 'flower'], volcano: ['emberbit', 'pebbles', 'pebbles'] };
+    const place = (kind, z, x, size, ph, RR) => { mpush(); roadMat(z, x, terrainY(z, x, RR.id) - 0.04 + (RR.waterL && x < 0 ? -0.2 : 0)); decorModel(kind, size, ph, C, RR.id, RR, z); mpop(); };
     for (let i = Math.floor((P - 2) / 3.4); i * 3.4 < P + CFG.viewFar; i++) {
       const zw = i * 3.4; if (zw - P + CFG.playerD < 1.0) continue;
-      const ri = h.realmAt(zw), RR = h.REALMS[ri];
+      const ri = h.realmAt(zw + (hf(i * 0.77) - 0.5) * 60), RR = h.REALMS[ri];                 // realms overlap a little, so a biome fades into the next one
       for (let sd = 0; sd < 2; sd++) {
-        if (hf(i * 2 + sd + 0.5) > 0.8) continue;
-        const bz = h.bordInfo(zw), DL = bz ? h.BSTYLE[bz.style].decor : (RR.waterL && !sd) ? RR.decorL : RR.decor; let tot = 0; for (const e of DL) tot += e[1]; let r = hf(i * 7.3 + sd * 3.1) * tot, pk = DL[0]; for (const e of DL) { r -= e[1]; if (r <= 0) { pk = e; break; } }
-        const z = zw + hf(i * 1.9 + sd * 5) * 3.4 * 0.8, x = (sd ? 1 : -1) * (pk[3] + hf(i * 3.7 + sd) * (pk[4] - pk[3])), size = pk[2] * (0.8 + hf(i * 5.1 + sd) * 0.6), ph = hf(i + sd * 9) * 6.28;
-        mpush(); roadMat(z, x, 0); const big = ['pine', 'oak', 'tower', 'pillar', 'mesa', 'glacier', 'castle'].indexOf(pk[0]) >= 0; blob(0, 0, size * (big ? 1.5 : 0.9), size * (big ? 1.2 : 0.7), 0.22, 0.02); decorModel(pk[0], size, ph, C, RR.id, RR); mpop();
+        const sg = sd ? 1 : -1, bz = h.bordInfo(zw), DL = bz ? h.BSTYLE[bz.style].decor : (RR.waterL && !sd) ? RR.decorL : RR.decor, LW = LOW[RR.id] || ['pebbles', 'tuft'];
+        // 1) ground cover right up to the road edge
+        for (let k = 0; k < (zw - P < 46 ? 3 : 0); k++) { const q = hf(i * 5.3 + sd * 11 + k * 3.7); if (q > 0.72 * lod) continue; place(LW[Math.floor(hf(i * 2.1 + k + sd) * LW.length)], zw + hf(i * 1.3 + k * 7 + sd) * 3.4, sg * (1.72 + hf(i * 9.1 + k + sd * 3) * (k + 1.4) * 1.1), 0.5 + hf(i * 4.1 + k) * 0.7, hf(i + k) * 6.28, RR); }
+        // 2) the main scenery: small things come close, big ones stand further out; nothing tall inside the lane sight-lines
+        for (let k = 0; k < 2; k++) {
+          if (hf(i * 2 + sd + 0.5 + k * 13) > (k ? 0.45 * lod : 0.8) || (k && zw - P > 55)) continue;
+          let tot = 0; for (const e of DL) tot += e[1]; let r = hf(i * 7.3 + sd * 3.1 + k * 5) * tot, pk = DL[0]; for (const e of DL) { r -= e[1]; if (r <= 0) { pk = e; break; } }
+          const z = zw + hf(i * 1.9 + sd * 5 + k) * 3.4, size = pk[2] * (0.8 + hf(i * 5.1 + sd + k) * 0.6), W = WIDE[pk[0]] || 1.5, xr = k ? 3.2 + hf(i * 3.3 + sd) * 4 : pk[3] + hf(i * 3.7 + sd) * (pk[4] - pk[3]);
+          place(pk[0], z, sg * Math.max(xr, 1.95 + W * size * 0.9), size, hf(i + sd * 9 + k) * 6.28, RR);
+        }
       }
-      if (hf(i * 4.4) < 0.5) { const sd = hf(i * 8.8) < 0.5 ? -1 : 1, z = zw + hf(i * 2.2) * 3.4; mpush(); roadMat(z, sd * (2.2 + hf(i * 6.6) * 0.8), 0); decorModel(RR.clutter, 0.3 + hf(i * 9.9) * 0.25, 0, C, RR.id, RR); mpop(); }
     }
+    ambient(C, RM, P);
     if (S.kind === 'endless') for (let i = 0; i < S.segs.length - 1; i++) { const e = S.segs[i].end; if (e > P - 2 && e < P + CFG.viewFar) drawBGate({ a: S.segs[i].r, b: S.segs[i + 1].r, e, style: h.borderKind(S.segs[i].r, S.segs[i + 1].r) }, C); }
     for (const o of S.obs) { const d = o.z - P + CFG.playerD; if (d > far || d < -3) continue; drawObstacle(o, C, h.REALMS[h.realmAt(o.z)].id); }
     for (const c of S.gold) if (!c.got) { const d = c.z - P + CFG.playerD; if (d > far || d < 0.8) continue; drawCoinReal(c); }
@@ -505,26 +635,27 @@ vec3 col=mix(lit,uFog,f);float a=vC.a*(1.0-f*0.0);gl_FragColor=vec4(col*a,a);}`;
     for (const c of S.clouds) { const d = c.z - P + CFG.playerD; if (d > far || d < 0.8) continue; drawCloud(c); }
     if (S.kind === 'level' && S.len - P < CFG.viewFar + 6) drawFinish(C);
     if (S.start && (S.start.type === 'sling' || S.start.type === 'cata') && CFG.playerD - P + 0.6 > 0.5) drawLauncher(S.start.type, S.start);
-    drawPlayer(C);
+    drawPlayer(C); drawDust(C, RM.id);
+    const tGen = performance.now() - tStart;
     /* --- GL pass --- */
     gl.viewport(0, 0, w, hh); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const nr = 0.4, fr = 400, a = 2 * f.K / f.W, b = 2 * f.K / f.H, sy = 1 - 2 * f.horizon / f.H;
     const proj = new Float32Array([a, 0, 0, 0, 0, b, 0, 0, 0, sy, (fr + nr) / (fr - nr), 1, 0, 0, -2 * fr * nr / (fr - nr), 0]);
     gl.uniformMatrix4fv(U.uProj, false, proj);
-    const night = f.nn || 0, warm = f.ww || 0, g = [1 - 0.42 * night + 0.1 * warm, 1 - 0.42 * night - 0.02 * warm, 1 - 0.3 * night - 0.12 * warm];
+    const night = f.nn || 0, warm = f.ww || 0, lift = RM.id === "neon" ? 1.35 : 1, g = [(1 - 0.42 * night + 0.1 * warm) * lift, (1 - 0.42 * night - 0.02 * warm) * lift, (1 - 0.3 * night - 0.12 * warm) * lift];
     gl.uniform3f(U.uL, -0.42, 0.78, -0.46); const L = Math.hypot(-0.42, 0.78, -0.46); gl.uniform3f(U.uL, -0.42 / L, 0.78 / L, -0.46 / L);
     const sky = mixc(C.skyTop, [255, 255, 255], 0.35), gnd = mixc(C.s2, C.g2, 0.5);
     gl.uniform3f(U.uSky, ...rgb(sky)); gl.uniform3f(U.uGnd, ...rgb(sh(gnd, 0.9))); gl.uniform3f(U.uFog, ...rgb(C.skyBot)); gl.uniform3f(U.uSun, 1.1 + warm * 0.2, 1.05, 0.98 - warm * 0.1);
-    const fl = h.fogLen || 14; gl.uniform4f(U.uF, 16, far + 2, 0.5, fl); gl.uniform3f(U.uGr, g[0], g[1], g[2]);
+    const fl = h.S.fogLen || 14; gl.uniform4f(U.uF, 16, far + 2, 0.5, fl); gl.uniform3f(U.uGr, g[0], g[1], g[2]);
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     const draw = (bt, blend) => {
       if (!bt.n) return; gl.depthMask(!blend); gl.bufferData(gl.ARRAY_BUFFER, bt.a.subarray(0, bt.n * STR), gl.DYNAMIC_DRAW);
-      [['aP', 3, 0], ['aN', 3, 3], ['aC', 4, 6], ['aE', 1, 10]].forEach(([n, sz, off]) => { const l = gl.getAttribLocation(prog, n); gl.vertexAttribPointer(l, sz, gl.FLOAT, false, STR * 4, off * 4); });
+      [['aP', 3, 0], ['aN', 3, 3], ['aC', 4, 6], ['aE', 1, 10]].forEach(([n, sz, off]) => { const l = AL[n] != null ? AL[n] : (AL[n] = gl.getAttribLocation(prog, n)); gl.vertexAttribPointer(l, sz, gl.FLOAT, false, STR * 4, off * 4); });
       gl.drawArrays(gl.TRIANGLES, 0, bt.n);
     };
     draw(OP, false);
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); draw(TR, true); gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(true);
-    R3D.stats = { v: OP.n + TR.n };
+    R3D.stats = { v: OP.n + TR.n, gen: tGen };
     return true;
   };
 })();

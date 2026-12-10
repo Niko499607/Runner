@@ -612,7 +612,7 @@
     const n = gearN(g); if (n >= 49) return;
     if (!gearCanBuy(g)) { toast('Locked', 'Finish the level to unlock the next tool'); return; }
     const c = gearCost(g, n + 1); if (save.coins < c) { toast('Not enough coins'); return; }
-    save.coins -= c; save.lu[g] = n + 1; bump('gear'); persist(); sfx.ach(); showUpg();
+    save.coins -= c; save.lu[g] = n + 1; bump('gear'); persist(); sfx.ach(); showLgear();
   }
   const rideCount = len => Math.max(1, Math.floor((len - 900) / 1500) + 1);
   const levelReady = k => { const len = lvLen(k); return (gearVal(0, gearN(0)) * 0.94 + gearVal(1, gearN(1)) + gearVal(2, gearN(2))) / len; };
@@ -629,7 +629,7 @@
   }
 
   /* ---------------- run control ---------------- */
-  function hideAll() { ['menu', 'over', 'pause', 'levels', 'ach', 'stats', 'upg', 'prof'].forEach(id => $(id).classList.add('hidden')); }
+  function hideAll() { ['menu', 'over', 'pause', 'levels', 'ach', 'stats', 'upg', 'prof', 'lgear', 'more'].forEach(id => $(id).classList.add('hidden')); $('upg').classList.remove('open'); }
   function startRun(kind, lvl) {
     kind = kind || S.kind; lvl = lvl || S.lvl; ensureMissions(); S.msDone = 0; S.msCoins = 0;
     const info = kind === 'level' ? levelInfo(lvl) : null;
@@ -703,6 +703,7 @@
     hideAll(); $('menu').classList.remove('hidden'); $('prog').classList.add('hidden');
     $('pwr').innerHTML = ''; S._pk = ''; ['dist', 'coins', 'pbtn', 'speed', 'shd', 'tokc', 'vehc', 'glc', 'enc', 'lm'].forEach(id => $(id).classList.add('hidden'));
     const tot = ALL_LIFETIME().length + 0, got = save.ach.length; $('achCount').textContent = `${got}/${tot}`;
+    $('stDot').classList.toggle('hidden', !UPG.some(u => upLv(u.id) < u.max && save.coins >= u.cost(upLv(u.id))));
   }
   /* ---------------- account & settings ---------------- */
   const avaHtml = (i, cls) => { const a = AVA[i] || AVA[0]; return `<span class="ava ${cls || ''}" style="background:linear-gradient(135deg,${a[1]},${a[2]})">${IC(a[0])}</span>`; };
@@ -744,15 +745,18 @@
     hideAll(); $('prof').classList.remove('hidden');
   }
   function updProfChip() { const me = prof(); $('pcAva').innerHTML = avaHtml(me.ava); $('pcName').textContent = me.name; }
+  const LEVELS_OPEN = false;
   function showLevels() {
     const grid = $('grid'); grid.textContent = ''; let tot = 0;
     for (let i = 1; i <= CFG.levels; i++) {
       const info = levelInfo(i), locked = i > save.unlocked, s = save.lv[i] || 0; tot += s;
-      const c = document.createElement('div'); c.className = `lc r${info.realm}` + (locked ? ' locked' : '') + (i === save.unlocked && !s ? ' cur' : '');
+      const c = document.createElement('div'); c.className = `lc r${info.realm}` + (locked ? ' locked' : '') + (i === save.unlocked && !s && LEVELS_OPEN ? ' cur' : '') + (LEVELS_OPEN ? '' : ' soonlv');
       c.innerHTML = `<div class="n">${i}</div><div class="nm">${info.name}</div><div class="ln">${(info.len / 1000).toFixed(1)} km · ${TODL[info.tod]}</div><div class="ln">${locked ? '' : 'Gear ' + Math.min(100, Math.round(levelReady(i) / 0.95 * 100)) + '%'}</div><div class="stz">${locked ? IC('lock') : starsHtml(s)}</div>${locked ? '' : `<div class="tkz">${[0, 1, 2].map(k => `<i class="${((save.lvTok[i] || 0) >> k) & 1 ? 'on' : ''}"></i>`).join('')}</div>`}`;
-      c.onclick = () => startRun('level', i); grid.appendChild(c);
+      c.onclick = LEVELS_OPEN ? () => startRun('level', i) : () => toast('Levels are coming soon', 'Upgrade your level gear meanwhile'); grid.appendChild(c);
     }
     $('lvStars').textContent = `${tot}/${CFG.levels * 3}`;
+    const gk = Math.min(10, save.unlocked); $('lvShop').innerHTML = IC('flag') + `<span class="t">Level gear<small>Ready for level ${gk}: ${Math.min(100, Math.round(levelReady(gk) / 0.95 * 100))}%</small></span>`;
+    $('lvSoon').style.display = LEVELS_OPEN ? 'none' : '';
     hideAll(); $('levels').classList.remove('hidden');
   }
   const UPG = [
@@ -777,7 +781,7 @@
     if (it.cur === 'coins') save.coins -= it.cost; else if (it.cur === 'gems') save.gems -= it.cost; else save.tok[it.cur] -= it.cost;
     save.own[it.id] = 1; save.eq[it.slot] = it.id; bump('items'); persist(); sfx.ach(); showUpg();
   }
-  const STABS = [['gear', 'Level gear', 'flag'], ['up', 'Endless', 'bolt'], ['wings', 'Wings', 'wings'], ['sled', 'Sleds', 'sled'], ['outfit', 'Outfits', 'star']].concat(REALMS.map((R, k) => [k, R.name.split(' ')[0], R.id]));
+  const STABS = [['up', 'Upgrades', 'bolt'], ['wings', 'Wings', 'wings'], ['sled', 'Sleds', 'sled'], ['outfit', 'Outfits', 'star']].concat(REALMS.map((R, k) => [k, R.name.split(' ')[0], R.id]));
   function renderGear(box) {
     const k = Math.min(10, save.unlocked), rd = Math.min(100, Math.round(levelReady(k) / 0.95 * 100)), top = document.createElement('div'); top.className = 'hero one';
     top.innerHTML = tile(rd + '%', `Ready for level ${k}`); box.appendChild(top);
@@ -792,15 +796,23 @@
       const pc = el.querySelector('canvas'); if (pc) { try { g === 0 ? previewLaunch(pc, tier) : previewRide(pc, tier); } catch (e) {} }
     });
   }
+  function buildDrawer() {
+    const d = $('stDrawer'); d.innerHTML = '<div class="dh">Your runner</div>';
+    STABS.forEach((t, i) => {
+      if (i === 4) d.insertAdjacentHTML('beforeend', '<div class="dh">Biome shops</div>');
+      const k = t[0], isR = typeof k === 'number', b = document.createElement('button'); b.className = 'dr' + (i === stTab ? ' on' : '');
+      b.innerHTML = IC(t[2], '', isR ? css(TOKN[k][2]) : '') + `<span>${t[1]}</span>` + (isR ? `<em>${save.tok[k]}</em>` : '');
+      b.onclick = () => showUpg(i); d.appendChild(b);
+    });
+  }
   function showUpg(tab) {
-    if (typeof tab === 'number') stTab = tab;
-    const box = $('upgList'); box.textContent = '';
-    $('wallet').innerHTML = `<span>${IC('coin', 'gold')}${save.coins}</span><span>${IC('gem', 'gem')}${save.gems}</span>` + REALMS.map((R, k) => `<span>${IC(R.id, '', css(TOKN[k][2]))}${save.tok[k]}</span>`).join('');
-    $('stTabs').innerHTML = ''; STABS.forEach((t, i) => { const b = document.createElement('button'); b.className = i === stTab ? 'on' : ''; b.innerHTML = IC(t[2]) + t[1]; b.onclick = () => showUpg(i); $('stTabs').appendChild(b); });
-    const onT = $('stTabs').querySelector('.on'); if (onT) $('stTabs').scrollLeft = Math.max(0, onT.offsetLeft - 60);
-    const key = STABS[stTab][0];
-    if (key === 'gear') renderGear(box);
-    else if (key === 'up') {
+    const picked = typeof tab === 'number'; if (picked) stTab = tab;
+    const box = $('upgList'), keep = picked ? 0 : box.scrollTop; box.textContent = '';
+    const key = STABS[stTab][0], isR = typeof key === 'number';
+    $('stTitle').textContent = isR ? REALMS[key].name.split(' ')[0] + ' shop' : STABS[stTab][1];
+    $('wallet').innerHTML = `<span>${IC('coin', 'gold')}${save.coins}</span><span>${IC('gem', 'gem')}${save.gems}</span>` + (isR ? `<span>${IC(REALMS[key].id, '', css(TOKN[key][2]))}${save.tok[key]} ${TOKN[key][1]}</span>` : '');
+    buildDrawer();
+    if (key === 'up') {
       const mul = 1 + 0.1 * upLv('engine'), hero = document.createElement('div'); hero.className = 'hero one';
       hero.innerHTML = tile(`${Math.round(10 * mul * 4)} – ${Math.round(26 * mul * 4)} km/h`, 'Your speed range'); box.appendChild(hero);
       for (const u of UPG) {
@@ -830,7 +842,12 @@
         el.querySelector('.buy').onclick = () => buyItem(it); box.appendChild(el); const pc = el.querySelector('canvas'); if (pc) { try { it.slot === 'sled' ? previewSled(pc, it) : previewWings(pc, it); } catch (e) {} }
       }
     }
-    hideAll(); $('upg').classList.remove('hidden');
+    hideAll(); $('upg').classList.remove('hidden'); box.scrollTop = keep;
+  }
+  function showLgear() {
+    const box = $('lgList'), keep = box.scrollTop; box.textContent = '';
+    $('lgWallet').innerHTML = `<span>${IC('coin', 'gold')}${save.coins}</span>`;
+    renderGear(box); hideAll(); $('lgear').classList.remove('hidden'); box.scrollTop = keep;
   }
   function grant(a, list) {
     list.push(a.id); save.coins += bon(a); const gm = list === save.day.done ? 1 : list === save.week.done ? 3 : a.id[0] === 'h' ? 3 : 0; save.gems += gm; sfx.ach(); toast(a.name, '+' + bon(a) + ' coins' + (gm ? ' +' + gm + ' gem' + (gm > 1 ? 's' : '') : ''));
@@ -984,7 +1001,10 @@
   $('bStats').onclick = showStats; $('statsBack').onclick = showMenu;
   $('bAch').onclick = () => showAch(); $('achBack').onclick = showMenu;
   $('bEndless').onclick = () => startRun('endless', 0);
-  $('bLevels').onclick = () => toast('Levels are coming soon', 'Endless comes first'); $('lvBack').onclick = showMenu; $('bUpg').onclick = showUpg; $('upBack').onclick = showMenu;
+  $('bLevels').onclick = () => toast('Levels are coming soon', 'Level gear opens with them'); $('lvBack').onclick = showMenu; $('bUpg').onclick = () => showUpg(); $('upBack').onclick = showMenu;
+  $('lvShop').onclick = showLgear; $('lgBack').onclick = showLevels;
+  $('stMenu').onclick = () => $('upg').classList.toggle('open'); $('stScrim').onclick = () => $('upg').classList.remove('open');
+  $('bMore').onclick = () => $('more').classList.remove('hidden'); $('more').onclick = e => { if (e.target === $('more')) $('more').classList.add('hidden'); };
   $('bSound').onclick = () => { save.mute = !save.mute; persist(); snd(); if (!save.mute) sfx.coin(); };
   $('retry').onclick = () => startRun(); $('next').onclick = () => startRun('level', S.lvl + 1);
   $('toLevels').onclick = showLevels; $('tomenu').onclick = showMenu;
@@ -2590,7 +2610,7 @@
   }
   function drawFx(RM) {
     const dt = clamp(S.t - fxT, 0, 0.05); fxT = S.t;
-    if (S.mode === 'play' && !S.paused && dt > 0 && S.py < 0.06 && S.vel > 4) {
+    if (S.mode === 'play' && !S.paused && dt > 0 && S.py < 0.06 && S.vel > 4 && !(window.R3D && R3D.ok && !S.no3d)) {
       const gx = PX(S.px, CFG.playerD, 0), gy = PY(0, CFG.playerD, 0);
       for (let k = 0; k < 2; k++) fx.push({ x: gx + (Math.random() - 0.5) * 26, y: gy + 2, vx: (Math.random() - 0.5) * 90, vy: 30 + Math.random() * 70, life: 0.5, max: 0.5, s: 1.5 + Math.random() * 3 });
     }
@@ -2666,7 +2686,8 @@
     box(-2.45, 0, 3.4, 3.7, z, z + 0.6, A.deco2, 0.05); box(0, 2.45, 3.4, 3.7, z, z + 0.6, B.deco2, 0.05);
     ctx.globalAlpha = 1;
   }
-  let r3dInit = false;
+  let r3dInit = false, camRoll = 0;
+  const R3Don = () => !!(window.R3D && R3D.ok && !S.no3d);
   function render() {
     P = S.dist; camH = camH0 + (S.camUp || 0); ensureTrack(P + 300);
     Xp = sm(TR.X, P); thp = sm(TR.th, P); Ep = sm(TR.E, P);
@@ -2677,6 +2698,7 @@
     gradeAll(C, nn, ww, ({ rain: 0.4, storm: 0.65, fog: 0.15 }[S.weather] || 0) * S.wxI);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.save();
     if (S.shake > 0) ctx.translate((Math.random() - 0.5) * 2 * S.shake * 9, (Math.random() - 0.5) * 2 * S.shake * 9);
+    { const want = (S.mode === 'play' && R3Don()) ? clamp(-sm(TR.kappa, P) * 8, -0.03, 0.03) : 0; camRoll += (want - camRoll) * 0.05; if (Math.abs(camRoll) > 0.0005) { ctx.translate(W / 2, H * 0.72); ctx.rotate(camRoll); ctx.scale(1.05, 1.05); ctx.translate(-W / 2, -H * 0.72); } }
 
     const sg = ctx.createLinearGradient(0, 0, 0, horizon); sg.addColorStop(0, css(C.skyTop)); sg.addColorStop(1, css(C.skyBot));
     ctx.fillStyle = sg; ctx.fillRect(-20, -20, W + 40, horizon + 20);
@@ -2865,5 +2887,5 @@
   ensurePeriods(); showMenu();
   requestAnimationFrame(frame);
   if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
-  window.__runner = { GEAR, gearVal, gearN, gearCost, gearTier, buyGear, rideCount, levelReady, fireLaunch, previewRide, previewLaunch, LDEV, RIDE_STYLE, previewWings, previewSled, sledKit, SLEDS, wingFrame, drawWingPair, startVeh, getItems: () => ITEMS, ITEMS, showProf, STARTS, beginStart, showStats, S, OB, CFG, TR, act, simulateGen, startRun, showMenu, levelInfo, update, render, save, LANES, bump, checkAch, showAch, REGULAR, HARD, THEMATIC, ensurePeriods, REALMS, TOD, setTheme, zap, UPG, buyUpg, showUpg, pickWeather, upLv };
+  window.__runner = { GEAR, gearVal, gearN, gearCost, gearTier, buyGear, rideCount, levelReady, fireLaunch, previewRide, previewLaunch, LDEV, RIDE_STYLE, previewWings, previewSled, sledKit, SLEDS, wingFrame, drawWingPair, startVeh, getItems: () => ITEMS, ITEMS, showProf, STARTS, beginStart, showStats, S, OB, CFG, TR, act, simulateGen, startRun, showMenu, levelInfo, update, render, save, LANES, bump, checkAch, showAch, REGULAR, HARD, THEMATIC, ensurePeriods, REALMS, TOD, setTheme, zap, UPG, buyUpg, showUpg, showLgear, showLevels, pickWeather, upLv };
 })();
