@@ -380,3 +380,8 @@ button { font-family: inherit; cursor: pointer; }
 .sheet .hint { color: rgba(255,255,255,.7); text-shadow: none; margin-top: 6px; }
 .ui2 .un { flex-wrap: wrap; row-gap: 3px; }
 .dock .sq.c2 { opacity: .62; filter: saturate(.6); }
+
+body.t10 { --a: #ff6a1f; --ad: #962f00; --a2: #ffb02a; --a2d: #8a5a00; --bg: rgba(30,14,22,.94); --bd: #ff7a2a; --tx: #fff0e2; --mu: #d6a590; --g: #5c2c34; --gd: #2e1419; --art: linear-gradient(115deg,#2a1424,#e0602c); }
+body.t11 { --a: #9fb4ff; --ad: #43509a; --a2: #ffd24a; --a2d: #8a6a10; --bg: rgba(12,14,26,.94); --bd: #c8d0ff; --tx: #f2f4ff; --mu: #a8aed0; --g: #3a4066; --gd: #1b1e36; --art: linear-gradient(115deg,#161a2c,#a3a3ae); }
+body.t12 { --a: #8a5cff; --ad: #3d1f9a; --a2: #7ae6ff; --a2d: #1f7f96; --bg: rgba(10,6,34,.94); --bd: #a05cff; --tx: #f0eaff; --mu: #a898dc; --g: #38287a; --gd: #1a1042; --art: linear-gradient(115deg,#05031a,#8a5cff); }
+body.t13 { --a: #ff9a2e; --ad: #9a4a00; --a2: #ffd25a; --a2d: #8a6a10; --bg: rgba(26,16,10,.94); --bd: #ffb347; --tx: #fff0dc; --mu: #cdb090; --g: #5a4030; --gd: #2c2018; --art: linear-gradient(115deg,#35200f,#ffb347); }

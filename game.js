@@ -21,10 +21,20 @@
     pit:  { y0: 0,   y1: 0.32, dep: 2.4, w: 0.9 },   // hole in the road: jump over it
     slider: { y0: 0, y1: 2.0, dep: 0.7, w: 0.8 },    // a wall sweeping across all three lanes
     gate: { y0: 0,   y1: 2.0, dep: 0.5, w: 0.9 },    // laser gate that blinks on and off
+    cross: { y0: 0,  y1: 0.95, dep: 0.9, w: 1.4 },   // traffic crossing the road sideways: sidestep or jump
+    drop: { y0: 0,   y1: 1.1,  dep: 0.8, w: 0.86 },  // something falls from above onto one lane (a shadow warns you), then lies there
     ramp: { y0: 0,   y1: -1,  dep: 2.2, w: 0.9 },    // launches you into the air (helps)
     boost: { y0: 0,  y1: -1,  dep: 2.5, w: 0.9 }     // speed strip (helps, but you get faster)
   };
-  const SPECIAL = { pit: 1, slider: 1, gate: 1, ramp: 1, boost: 1 };
+  const SPECIAL = { pit: 1, slider: 1, gate: 1, ramp: 1, boost: 1, cross: 1, drop: 1 };
+  const CROSS_P = 0.2, DROP_P = 0.2;                                       // chance, per biome you run through, that it holds crossing traffic / falling objects
+  const DROP_H = 9, DROP_T = 0.85, DROP_LEAD = 0.25;                      // fall height, fall time, how long before you arrive it has landed
+  function kin(o) {                                                         // position of a moving obstacle: a pure function of how far you are from it
+    const tu = (o.z - S.dist) / Math.max(S.vel, 7);
+    if (o.type === 'cross') o.x = o.xa - o.dir * o.vx * (tu > 0 ? Math.max(0, tu - 0.14) : Math.min(0, tu + 0.14));   // holds still while it crosses your row, so it only blocks the lanes it was warning about
+    else { const u = clamp((tu - DROP_LEAD) / DROP_T, 0, 1); o.fy = tu > DROP_LEAD + DROP_T ? DROP_H : DROP_H * u * u; o.fp = tu > DROP_LEAD + DROP_T ? 0 : 1 - u; }
+    if (o.type === 'drop' && o.fy === 0 && !o.landed) { o.landed = true; if (o.z - S.dist < 30) S.shake = Math.max(S.shake, 0.12); if (window.R3D && R3D.puff) for (let k = 0; k < 6; k++) R3D.puff(o.z + 0.4, o.x + (Math.random() - 0.5) * 0.7, 0.15, (Math.random() - 0.5) * 1.6, 0.8 + Math.random(), (Math.random() - 0.5), 0.9, 0.34); }
+  }
   const gateOn = o => !o.open;                                  // deterministic: exactly one lane per gate row is open
   const gateLock = () => Math.max(15, (S.vel || 20) * 1.6);          // the gate shows which lane is open this far ahead
 
@@ -98,15 +108,20 @@
       decor: [['asteroid', 3.5, 1, 2.8, 9], ['planetoid', 1.5, 1.4, 5, 10], ['crystal', 3, 1.1, 2.6, 7], ['orb', 2, 1, 2.6, 7], ['satellite', 1.2, 1, 3, 8]],
       skyTop: '#05031a', skyBot: '#2a1458', g1: '#1d1646', g2: '#171038', s1: '#120c2e', s2: '#0e0824',
       line: '#7ae6ff', deco: '#3a2a8a', deco2: '#a05cff', low: '#6ff0ff', wall: '#8a5cff', bar: '#ff6ad5',
-      w: { mixed: 5, wallPair: 2.5, lowRow: 1.5, barRow: 1.5, coinLine: 2, coinArc: 2.2 } }
+      w: { mixed: 5, wallPair: 2.5, lowRow: 1.5, barRow: 1.5, coinLine: 2, coinArc: 2.2 } },
+    { id: 'mine', name: 'Old Mineshaft', cave: true, mine: true, ridge: 'cave', road: 'rails', edge: 'rock', sky: 'bats', clutter: 'oreclump', dieTitle: 'Buried alive!',
+      decor: [['torch', 3.2, 1, 2.3, 3.6], ['orecart', 1.2, 1, 3.4, 6], ['oreclump', 2.4, 1, 2.6, 6], ['rockwall', 3.2, 1.3, 4.2, 8], ['crates', 1.4, 1, 2.6, 5], ['barrel', 1, 1, 2.6, 5]],
+      skyTop: '#0b0705', skyBot: '#35200f', g1: '#6e553a', g2: '#604a33', s1: '#3f3023', s2: '#35281d',
+      line: '#ffb347', deco: '#7a5230', deco2: '#9a6c3c', low: '#9a6428', wall: '#4a382b', bar: '#c98f40',
+      w: { mixed: 5, wallPair: 2.5, lowRow: 2, barRow: 2, coinLine: 2.2, coinArc: 2 } }
   ];
   // weather per biome: [type, weight]. clear / snow / rain / storm / fog / sand / embers / aurora / datarain
   const WXT = [[['snow', 5], ['clear', 3], ['fog', 2], ['aurora', 1.5], ['storm', 1.2]], [['embers', 4], ['clear', 3], ['sand', 3], ['storm', 1.3], ['rain', 1]], [['datarain', 5], ['clear', 2], ['storm', 2], ['fog', 1]],
     [['fireflies', 4], ['clear', 4], ['fog', 2]], [['fog', 4], ['rain', 3], ['fireflies', 3], ['storm', 1.3], ['clear', 1]], [['clear', 5], ['rain', 3], ['fog', 2], ['storm', 1.5]],
-    [['ash', 4], ['sand', 3], ['clear', 2], ['storm', 1.5], ['fog', 1.5]], [['clear', 4], ['leaves', 3], ['rain', 3], ['fog', 2], ['storm', 1]], [['clear', 6], ['storm', 1.5], ['rain', 1], ['fog', 0.5]], [['petals', 4], ['clear', 3], ['fireflies', 3], ['aurora', 2]], [['ash', 4], ['embers', 4], ['clear', 2], ['storm', 1.5], ['fog', 1]], [['clear', 1]], [['clear', 1]]];
+    [['ash', 4], ['sand', 3], ['clear', 2], ['storm', 1.5], ['fog', 1.5]], [['clear', 4], ['leaves', 3], ['rain', 3], ['fog', 2], ['storm', 1]], [['clear', 6], ['storm', 1.5], ['rain', 1], ['fog', 0.5]], [['petals', 4], ['clear', 3], ['fireflies', 3], ['aurora', 2]], [['ash', 4], ['embers', 4], ['clear', 2], ['storm', 1.5], ['fog', 1]], [['clear', 1]], [['clear', 1]], [['fog', 1], ['clear', 3]]];
   function pickWeather(ri) { if (REALMS[ri].space) return 'clear'; const t = WXT[ri]; let tot = 0; t.forEach(e => { tot += e[1]; }); let r = Math.random() * tot; for (const e of t) { r -= e[1]; if (r <= 0) return e[0]; } return t[0][0]; }
   const TOKN = [['Ice crystal', 'Ice crystals', [127, 220, 255]], ['Ember core', 'Ember cores', [255, 122, 46]], ['Neon chip', 'Neon chips', [255, 63, 208]], ['Glow pearl', 'Glow pearls', [90, 235, 205]], ['Marsh orb', 'Marsh orbs', [190, 215, 70]],
-    ['City token', 'City tokens', [255, 190, 50]], ['Scrap bolt', 'Scrap bolts', [196, 150, 96]], ['Golden acorn', 'Golden acorns', [232, 168, 56]], ['Sea shell', 'Sea shells', [255, 150, 160]], ['Fairy dust', 'Fairy dust', [214, 150, 255]], ['Magma shard', 'Magma shards', [255, 96, 40]], ['Moon pebble', 'Moon pebbles', [206, 210, 232]], ['Star shard', 'Star shards', [150, 120, 255]]];
+    ['City token', 'City tokens', [255, 190, 50]], ['Scrap bolt', 'Scrap bolts', [196, 150, 96]], ['Golden acorn', 'Golden acorns', [232, 168, 56]], ['Sea shell', 'Sea shells', [255, 150, 160]], ['Fairy dust', 'Fairy dust', [214, 150, 255]], ['Magma shard', 'Magma shards', [255, 96, 40]], ['Moon pebble', 'Moon pebbles', [206, 210, 232]], ['Star shard', 'Star shards', [150, 120, 255]], ['Gold nugget', 'Gold nuggets', [255, 196, 64]]];
   const NR = REALMS.length;
   // wings styles: feather, wax, mech, bat, insect, leaf, gull, butterfly, flame.  sled styles: classic, shell, board, cart, log, lily, hover, crystal, taxi, magma.
   const W3 = (id, name, cur, cost, style, c, page, x) => ({ id, slot: 'wings', name, cur, cost, style, c, page, x: x || {} });
@@ -131,6 +146,7 @@
     W3('w_butterfly', 'Butterfly wings', 9, 15, 'butterfly', [[255, 150, 220], [150, 90, 230], [255, 240, 130]], 9),
     W3('w_moon', 'Moon moth wings', 11, 15, 'butterfly', [[226, 228, 242], [150, 156, 182], [255, 240, 170]], 11),
     W3('w_cosmic', 'Nebula wings', 12, 15, 'feather', [[150, 100, 255], [44, 22, 124], [122, 230, 255]], 12, { ed: [122, 230, 255], glow: [140, 90, 255], arm: [60, 30, 140], arm2: [122, 230, 255] }),
+    W3('w_mine', 'Bat wings', 13, 15, 'feather', [[88, 66, 52], [46, 34, 28], [255, 190, 90]], 13, { slim: false, ed: [255, 190, 90], arm: [70, 52, 40], arm2: [255, 190, 90] }),
     W3('w_volcano', 'Magma wings', 10, 15, 'flame', [[255, 92, 30], [120, 22, 12], [255, 214, 96]], 10, { glow: [255, 92, 30] }),
     S1('s_default', 'Classic sled', 'coins', 0, 'classic', [255, 107, 74]),
     S1('s_shell', 'Turtle shell', 'coins', 400, 'shell', [88, 170, 84]),
@@ -147,6 +163,7 @@
     S1('s_volcano', 'Obsidian sled', 10, 10, 'magma', [74, 62, 96], 10),
     S1('s_moon', 'Lunar rover', 11, 10, 'hover', [214, 218, 234], 11),
     S1('s_cosmic', 'Comet board', 12, 10, 'board', [130, 96, 255], 12),
+    S1('s_mine', 'Ore cart', 13, 10, 'cart', [150, 104, 60], 13),
     O3('o_default', 'Classic outfit', 'coins', 0, [[47, 111, 237], [255, 216, 77], [40, 60, 110]]),
     O3('o_hoodie', 'Red hoodie', 'coins', 300, [[214, 60, 58], [250, 250, 250], [48, 48, 64]]),
     O3('o_gold', 'Golden suit', 'gems', 20, [[250, 200, 60], [40, 40, 48], [90, 60, 30]]),
@@ -162,7 +179,8 @@
     O3('o_waste', 'Scavenger', 6, 20, [[150, 130, 96], [200, 80, 50], [70, 62, 54]], 6),
     O3('o_forest', 'Ranger', 7, 20, [[70, 140, 70], [200, 150, 60], [90, 70, 50]], 7),
     O3('o_beach', 'Beach shirt', 8, 20, [[250, 130, 90], [255, 240, 200], [50, 140, 190]], 8),
-    O3('o_glade', 'Dream cloak', 9, 20, [[170, 120, 240], [255, 190, 240], [90, 60, 150]], 9)
+    O3('o_glade', 'Dream cloak', 9, 20, [[170, 120, 240], [255, 190, 240], [90, 60, 150]], 9),
+    O3('o_mine', 'Miner', 13, 20, [[214, 150, 50], [250, 240, 200], [70, 52, 40]], 13)
   ];
   ITEMS.forEach(i => { if (i.cost) i.cost = Math.round(i.cost * (i.cur === 'coins' ? 3 : i.cur === 'gems' ? 1.6 : 2)); });      // v0.8: the store lasts much longer
   const bon = a => Math.max(5, Math.round(a.bonus * 0.5 / 5) * 5);
@@ -307,21 +325,27 @@
     from: 0, to: 0, tr: 1, shake: 0, flash: 0, deadT: 0, finT: 0, lastHit: null, achT: 0, stars: 0,
     weather: 'clear', wxI: 1, wxNext: null, ltT: 3, ltFlash: 0, bolt: null, thunderT: 0, clouds: [], mul: 1, mag: 0, shield: 0, coinMul: 1, prev: 0, zapT: 0, earned: 0, fogBase: 14
   };
+  /* Endless pace: starts at 34 km/h on the dial, eases up to 84 km/h over 3 km and stays there (Engine upgrades add 3 % per level, up to 109 km/h). */
+  const V0 = 8.5, V1 = 21, VRAMP = 3000, ENG = 0.03;
   const baseSpeed = z => (S.kind === 'level'
     ? lerp(S.info.v0, S.info.v1, Math.min(1, z / (S.info.len * 0.8)))
-    : lerp(10, 26, Math.min(1, z / 1600))) * (S.mul || 1);
-  const diffAt = z => S.kind === 'level' ? S.info.diff : Math.min(1, z / 2000);
+    : lerp(V0, V1, 1 - Math.pow(1 - Math.min(1, z / VRAMP), 1.7))) * (S.mul || 1);
+  const diffAt = z => S.kind === 'level' ? S.info.diff : Math.min(1, z / 2600);
   // endless: fixed biomes, 750-1000 m each, random order, never the same biome twice in a row. Between two biomes there is a 60 m border zone.
   function ensureSegs(z) {
     const sg = S.segs;
     while (!sg.length || sg[sg.length - 1].end < z) {
       const prev = sg.length ? sg[sg.length - 1] : null;
       if (!S.bag.length) { S.bag = [...Array(NR).keys()]; for (let i = NR - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [S.bag[i], S.bag[j]] = [S.bag[j], S.bag[i]]; } if (prev && S.bag[S.bag.length - 1] === prev.r) { [S.bag[0], S.bag[S.bag.length - 1]] = [S.bag[S.bag.length - 1], S.bag[0]]; } }
-      const r = S.bag.pop(), start = prev ? prev.end : 0; sg.push({ r, start, end: start + 750 + Math.floor(Math.random() * 251) });
+      const r = S.bag.pop(), start = prev ? prev.end : 0, end = start + 750 + Math.floor(Math.random() * 251), ev = [];
+      const roll = (kind, p) => { if (Math.random() >= p) return; const n = 1 + (Math.random() < 0.5 ? 1 : 0), lo = Math.max(start + 140, 350), hi = end - 90; if (hi - lo < 150) return; let z = lo + Math.random() * (hi - lo) * (n > 1 ? 0.45 : 1); for (let k = 0; k < n; k++) { ev.push({ kind, z: Math.round(z) }); z += 160 + Math.random() * 160; if (z > hi) break; } };
+      roll('cross', CROSS_P); roll('drop', DROP_P); ev.sort((a, b) => a.z - b.z); for (let k = 1; k < ev.length; k++) if (ev[k].z - ev[k - 1].z < 90) ev[k].z = ev[k - 1].z + 90;
+      sg.push({ r, start, end, ev });
     }
   }
   const segIdx = z => { const sg = S.segs; for (let i = 0; i < sg.length; i++) if (z < sg[i].end) return i; return sg.length - 1; };
-  const BZ = 30;
+  const BZ = 22;                                           // a biome melts into the next one over 2 x 22 m, no gate, no third colour
+  const ss = t => t * t * (3 - 2 * t);
   // Border styles. To add your own: add a style here, then list the pair of biome ids in BORDER_PAIRS.
   const BSTYLE = {
     obsidian: { name: 'Obsidian shore', ground: [26, 22, 34], glow: [255, 110, 40], decor: [['obsid', 4, 1.2, 2.3, 5], ['vent', 2, 1, 2.4, 5], ['lavapool', 1.5, 1.2, 2.6, 6]] },
@@ -414,7 +438,7 @@
   }
   function makePattern(kind, diff, speed, gen) {
     const rows = [], coins = [];
-    const gap = () => rnd(0.8, 1.1) * Math.max(8, speed * 0.95) * (1 + 0.4 * (1 - diff));        // more room to react early on
+    const gap = () => rnd(0.9, 1.2) * Math.max(8, speed * 1.0) * (1 + 0.4 * (1 - diff));        // more room to react early on
     switch (kind) {
       case 'mixed': {
         const n = 1 + (RG() < diff * 0.7 ? 1 : 0) + (RG() < diff * 0.4 + 0.25 * heat() ? 1 : 0);
@@ -455,6 +479,14 @@
         rows.push({ dz: 0, lanes: ['gate', 'gate', 'gate'], open }); break;
       }
       case 'slider': rows.push({ dz: 0, lanes: [0, 'slider', 0] }); break;
+      case 'cross': {
+        const xa = [-1, 0, 1, -0.5, 0.5][rint(5)], dir = RG() < 0.5 ? -1 : 1, w = 1.4;
+        rows.push({ dz: 0, lanes: [0, 'cross', 0], xa, dir, w, vx: 6 + 2.5 * diff }); gen.lastFree = [0, 1, 2]; break;
+      }
+      case 'drop': {
+        const lanes = [0, 0, 0], l = rint(3); lanes[l] = 'drop'; if (diff > 0.5 && RG() < 0.5) lanes[(l + 1 + rint(2)) % 3] = 'drop';
+        rows.push({ dz: 0, lanes }); gen.lastFree = [0, 1, 2].filter(k => !lanes[k]); break;
+      }
       case 'coinLine': { const l = rint(3), n = 5 + rint(6); for (let i = 0; i < n; i++) coins.push({ dz: 4 + i * 2.2, lane: l, y: 0.6 }); break; }
       case 'coinArc': {
         const l = rint(3), lanes = [0, 0, 0]; lanes[l] = 'low'; fixRow(lanes, gen); rows.push({ dz: 0, lanes });
@@ -471,19 +503,20 @@
       const sp = baseSpeed(S.nextSpawn) * 1.2;
       const wts = Object.assign({}, REALMS[realmAt(S.nextSpawn)].w);
       if (S.kind === 'endless') { const zz = S.nextSpawn; if (zz > 150) wts.rampRun = 1.3; if (zz > 250) wts.pitRow = 1.6; if (zz > 400) wts.boostRow = 0.9; if (zz > 700) wts.gateRow = 1.2; if (zz > 1000) wts.slider = 1.1; }
-      const kind = S.nextSpawn < (S.kind === 'level' ? 60 : 130) ? 'coinLine' : pick(wts);
+      let kind = S.nextSpawn < (S.kind === 'level' ? 60 : 130) ? 'coinLine' : pick(wts);
+      if (S.kind === 'endless') { const sgi = S.segs[segIdx(S.nextSpawn)], ev = sgi && sgi.ev && sgi.ev.find(e => !e.done && S.nextSpawn >= e.z); if (ev) { ev.done = true; kind = ev.kind; } }
       S.gen.z = S.nextSpawn; const p = makePattern(kind, diffAt(S.nextSpawn), sp, S.gen);
       let z = S.nextSpawn, last = z;
       for (const row of p.rows) {
         z += row.dz; last = Math.max(last, z);
         if (z > lim) continue;
         for (let l = 0; l < 3; l++) { const t = row.lanes[l]; if (!t) continue; const ob = { z, lane: l, x: LANES[l], type: t };
-          if (t === 'slider') { ob.cx = 0; ob.amp = 1.0; ob.sp = 1.5; ob.ph = Math.random() * 6.28; ob.x = ob.cx + ob.amp * Math.sin(ob.ph); } else if (t === 'gate') { ob.ph = l / 3; ob.open = row.open === l; }
+          if (t === 'cross') { ob.xa = row.xa; ob.dir = row.dir; ob.w = row.w; ob.vx = row.vx; ob.x = row.xa - row.dir * row.vx * 3; } else if (t === 'drop') { ob.fy = DROP_H; ob.fp = 0; } else if (t === 'slider') { ob.cx = 0; ob.amp = 1.0; ob.sp = 1.5; ob.ph = Math.random() * 6.28; ob.x = ob.cx + ob.amp * Math.sin(ob.ph); } else if (t === 'gate') { ob.ph = l / 3; ob.open = row.open === l; }
           S.obs.push(ob); }
       }
       const base = S.nextSpawn; let maxCoin = base;
       for (const c of p.coins) { const cz = base + c.dz; maxCoin = Math.max(maxCoin, cz); if (cz > lim) continue; S.gold.push({ z: cz, x: LANES[c.lane], y: c.y, got: false }); S.coinTotal++; }
-      S.nextSpawn = Math.max(last, maxCoin) + OB.wall.dep + Math.max(9, sp * 0.95) * (1 + 0.3 * (1 - diffAt(S.nextSpawn))) + rnd(0, 7);
+      S.nextSpawn = Math.max(last, maxCoin) + OB.wall.dep + Math.max(9, sp * 1.05) * (1 + 0.3 * (1 - diffAt(S.nextSpawn))) + rnd(0, 7);
     }
     spawnExtras();
   }
@@ -637,8 +670,8 @@
     trackInit(kind === 'level' ? mulberry(5000 + lvl) : Math.random, kind === 'level' ? () => info.terr : z => Math.min(1, 0.3 + z / 2500));
     const order = [...Array(NR).keys()]; if (!info) for (let i = NR - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
     S.segs = []; S.bag = []; if (!info) ensureSegs(1500);
-    const r0 = info ? info.realm : S.segs[0].r, stype = info ? null : pickStart(), mul0 = 1 + 0.1 * upLv('engine');
-    CFG.viewFar = Math.round(64 * Math.min(1.8, 1 + (mul0 - 1) * 0.7));       // see further when you go faster
+    const r0 = info ? info.realm : S.segs[0].r, stype = info ? null : pickStart(), mul0 = 1 + ENG * upLv('engine');
+    CFG.viewFar = Math.round(64 * Math.min(1.5, 1 + (mul0 - 1) * 1.2));       // see further when you go faster
     RXp = kind === 'level' ? mulberry(9100 + lvl) : Math.random; RXt = kind === 'level' ? mulberry(9200 + lvl) : Math.random; RXg = Math.random;
     const mask = kind === 'level' ? (save.lvTok[lvl] || 0) : 0;
     Object.assign(S, { mg: 0, curR: r0, order, start: null, intro: false, tacc: 0, mode: 'play', kind, lvl, info, fogBase: info ? info.fog : 14, fogLen: info ? info.fog : 14, wx: info ? info.wx : 0.8, weather: info ? info.weather : pickWeather(r0), wxI: 1, wxNext: null, ltT: 2, ltFlash: 0, bolt: null, thunderT: 0, clouds: [], mul: mul0, mag: upLv('magnet'), shield: upLv('shield'), coinMul: 1 + 0.2 * upLv('coins') + missionBonus(), prev: 0, zapT: 0, earned: 0, picks: [], toks: [], veh: null, grace: 0, vm: 0.9, lastWingZ: null, runTok: 0, runGems: 0, airCoins: 0, pw: { magnet: 0, x2: 0, boots: 0, dash: 0 }, boostT: 0, nextPow: kind === 'level' ? 1e12 : rr(Math.random, 260, 520), nextPick: kind === 'level' ? rr(RXp, 500, 800) : rr(RXp, 350, 700), nextTok: rr(RXt, 120, 260), nextGem: rr(RXg, 800, 1500),
@@ -676,7 +709,9 @@
   const starsHtml = (n, cls) => [0, 1, 2].map(k => `<svg class="st${k < n ? ' on' : ''}" style="--i:${k}"><use href="#i-star"/></svg>`).join('');
   const realmNow = () => S.kind === 'level' ? S.info.realm : (S.tr > 0.5 ? S.to : S.from);
   const setTheme = r => { document.body.className = 't' + r; };
-  const CAUSE = { pit: 'Fell into a pit', slider: 'Hit a sweeping wall', gate: 'Zapped by a laser gate', energy: 'Ran out of energy', wall: 'Ran into a wall', low: 'Tripped over a barrier', bar: 'Hit the overhead bar' };
+  const CAUSE = { pit: 'Fell into a pit', slider: 'Hit a sweeping wall', gate: 'Zapped by a laser gate', energy: 'Ran out of energy', wall: 'Ran into a wall', low: 'Tripped over a barrier', bar: 'Hit the overhead bar', cross: 'Hit by crossing traffic', drop: 'Hit by falling debris' };
+  const CAUSEX = { cross: { frost: 'Hit by a sled', ember: 'Hit by a rolling boulder', neon: 'Hit by a drone pod', cave: 'Hit by a rolling boulder', swamp: 'Hit by a rolling log', city: 'Hit by a train', waste: 'Hit by a rusty train', forest: 'Hit by a rolling log', beach: 'Hit by a beach ball', glade: 'Hit by a floating orb', volcano: 'Hit by a rolling boulder', moon: 'Hit by a rover', cosmic: 'Hit by a drone pod', mine: 'Hit by a minecart train' },
+    drop: { frost: 'Hit by a falling icicle', ember: 'Hit by a falling boulder', neon: 'Hit by a falling panel', cave: 'Hit by a stalactite', swamp: 'Hit by a falling log', city: 'Hit by a falling crate', waste: 'Hit by falling debris', forest: 'Hit by a falling branch', beach: 'Hit by a coconut', glade: 'Hit by falling fruit', volcano: 'Hit by a lava bomb', moon: 'Hit by a meteor', cosmic: 'Hit by a comet', mine: 'Crushed by the ceiling' } };
   const tile = (v, l) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`;
   function rankHtml() { const rk = rankOf(save.xp); return `<div class="rk"><b>Rank ${rk.r}</b><span>+${S.xpGain || 0} XP${S.rankUp ? ' · Rank up! +' + S.rankCoins + ' coins' + (S.rankGems ? ' +' + S.rankGems + ' gems' : '') : ''}</span><div class="ab"><i style="width:${(rk.cur / rk.need * 100).toFixed(0)}%"></i></div></div>`; }
   function showOver() {
@@ -684,7 +719,7 @@
     setTheme(ri);
     $('oicU').setAttribute('href', '#i-' + R.id); $('orealm').textContent = R.name;
     $('otitle').textContent = win ? `Level ${S.lvl} complete` : R.dieTitle;
-    const cause = `<div class="cause">${CAUSE[S.lastHit && S.lastHit.type] || ''}</div>`;
+    const cause = `<div class="cause">${(S.lastHit && CAUSEX[S.lastHit.type] && CAUSEX[S.lastHit.type][REALMS[realmAt(S.dist)].id]) || CAUSE[S.lastHit && S.lastHit.type] || ''}</div>`;
     if (win) $('res').innerHTML = `<div class="stars">${starsHtml(S.stars)}</div><div class="tiles">${tile(S.coins + ' / ' + S.coinTotal, 'Coins')}${tile('+' + (S.stars * 5 + S.earned - S.coins), 'Bonus')}${S.runTok ? tile('+' + S.runTok, TOKN[realmNow()][1]) : ''}${S.runGems ? tile('+' + S.runGems, 'Gems') : ''}</div>`;
     else if (lv) $('res').innerHTML = `${cause}<div class="tiles">${tile(Math.floor(S.dist / S.len * 100) + '%', 'Progress')}${tile(S.earned, 'Coins')}${S.runTok ? tile('+' + S.runTok, 'Tokens') : ''}</div>`;
     else $('res').innerHTML = `${cause}${S.dist > 20 && Math.floor(S.dist) >= save.best ? '<div class="tag">New best</div>' : ''}<div class="tiles">${tile(Math.floor(S.dist) + ' m', 'Distance')}${tile(save.best + ' m', 'Best')}${tile(S.earned, 'Coins')}${S.runTok ? tile('+' + S.runTok, 'Tokens') : ''}${S.runGems ? tile('+' + S.runGems, 'Gems') : ''}${tile(save.coins, 'In your wallet')}</div>${rankHtml()}${msCompact()}`;
@@ -760,7 +795,7 @@
     hideAll(); $('levels').classList.remove('hidden');
   }
   const UPG = [
-    { id: 'engine', name: 'Engine', icon: 'bolt', max: 10, cost: l => Math.round(90 * Math.pow(1.55, l) / 5) * 5, eff: l => `x${(1 + 0.1 * l).toFixed(1)} speed`, desc: 'A faster start and a much higher top speed.' },
+    { id: 'engine', name: 'Engine', icon: 'bolt', max: 10, cost: l => Math.round(90 * Math.pow(1.55, l) / 5) * 5, eff: l => `Top ${Math.round(V1 * (1 + ENG * l) * 4)} km/h`, desc: 'A faster start and a higher top speed.' },
     { id: 'magnet', name: 'Magnet', icon: 'magnet', max: 5, cost: l => Math.round(150 * Math.pow(1.8, l) / 5) * 5, eff: l => l ? `Reach level ${l}` : 'Off', desc: 'Pulls in coins from a wider area.' },
     { id: 'coins', name: 'Coin bonus', icon: 'coin', max: 5, cost: l => Math.round(180 * Math.pow(1.9, l) / 5) * 5, eff: l => `+${l * 20}%`, desc: 'Every run pays out more.' },
     { id: 'vtime', name: 'Vehicle time', icon: 'wings', max: 5, cost: l => Math.round(135 * Math.pow(1.7, l) / 5) * 5, eff: l => `${12 + 2 * l} seconds`, desc: 'Sleds, wings and buggies last longer.' },
@@ -813,8 +848,8 @@
     $('wallet').innerHTML = `<span>${IC('coin', 'gold')}${save.coins}</span><span>${IC('gem', 'gem')}${save.gems}</span>` + (isR ? `<span>${IC(REALMS[key].id, '', css(TOKN[key][2]))}${save.tok[key]} ${TOKN[key][1]}</span>` : '');
     buildDrawer();
     if (key === 'up') {
-      const mul = 1 + 0.1 * upLv('engine'), hero = document.createElement('div'); hero.className = 'hero one';
-      hero.innerHTML = tile(`${Math.round(10 * mul * 4)} – ${Math.round(26 * mul * 4)} km/h`, 'Your speed range'); box.appendChild(hero);
+      const mul = 1 + ENG * upLv('engine'), hero = document.createElement('div'); hero.className = 'hero one';
+      hero.innerHTML = tile(`${Math.round(V0 * mul * 4)} – ${Math.round(V1 * mul * 4)} km/h`, 'Your speed range'); box.appendChild(hero);
       for (const u of UPG) {
         const lv = upLv(u.id), maxed = lv >= u.max, cost = maxed ? 0 : u.cost(lv), can = save.coins >= cost, el = document.createElement('div'); el.className = 'uc';
         el.innerHTML = `<div class="ui">${IC(u.icon)}</div><div class="ub"><div class="un">${u.name}<small>${lv} / ${u.max}</small></div><div class="ud">${u.desc}</div><div class="pips">${Array.from({ length: u.max }, (_, k) => `<i${k < lv ? ' class="on"' : ''}></i>`).join('')}</div><div class="ue">${u.eff(lv)}${maxed ? '' : ' → ' + u.eff(lv + 1)}</div></div>` +
@@ -980,7 +1015,7 @@
       ['Distance', [['Total distance', ((st.dist || 0) / 1000).toFixed(1) + ' km']].concat(REALMS.map(r => [r.name, ((st['dist_' + r.id] || 0) / 1000).toFixed(1) + ' km']))],
       ['Moves', [['Jumps', nf(st.jumps)], ['Slides', nf(st.slides)], ['Lane changes', nf(st.lanes)], ['Lightning strikes', nf(st.zaps)]]],
       ['Coins', [['Collected in total', nf(st.coins)], ['In your wallet', nf(save.coins)]]],
-      ['Obstacles passed', [['All obstacles', nf(st.passed)], ['Barriers jumped', nf(st.pass_low)], ['Bars slid under', nf(st.pass_bar)], ['Walls dodged', nf(st.pass_wall)], ['Pits leapt', nf(st.pass_pit)], ['Laser gates passed', nf(st.pass_gate)], ['Sweepers passed', nf(st.pass_slider)], ['Ramps launched', nf(st.ramps)], ['Boost strips', nf(st.boosts)], ['Power-ups grabbed', nf(st.pk_pow)]]],
+      ['Obstacles passed', [['All obstacles', nf(st.passed)], ['Barriers jumped', nf(st.pass_low)], ['Bars slid under', nf(st.pass_bar)], ['Walls dodged', nf(st.pass_wall)], ['Pits leapt', nf(st.pass_pit)], ['Laser gates passed', nf(st.pass_gate)], ['Sweepers passed', nf(st.pass_slider)], ['Crossing traffic dodged', nf(st.pass_cross)], ['Falling objects dodged', nf(st.pass_drop)], ['Ramps launched', nf(st.ramps)], ['Boost strips', nf(st.boosts)], ['Power-ups grabbed', nf(st.pk_pow)]]],
       ['Progress', [['Levels finished', `${lv} / ${CFG.levels}`], ['Level stars', `${stars} / ${CFG.levels * 3}`], ['Level finishes (all)', nf(st.levelsDone)], ['Achievements', `${save.ach.length} / ${total}`]]],
       ['Pickups', [['Sleds picked up', nf(st.pk_sled)], ['Wings picked up', nf(st.pk_wings)], ['Buggies picked up', nf(st.pk_car)], ['Obstacles smashed', nf(st.smash)], ['Gems found', nf(st.gems)], ['Items bought', nf(st.items)]].concat(REALMS.map((R, k) => [TOKN[k][1], nf(st['tok_' + R.id])]))],
       ['Endless starts', Object.keys(STARTS).map(k => [STARTS[k].label, nf(st['start_' + k])])]
@@ -1108,9 +1143,9 @@
     if (S.kind === 'endless') {
       ensureSegs(S.dist + 1500);
       const i = segIdx(S.dist), sg = S.segs[i], ri = sg.r;
-      if (ri !== S.curR) { S.curR = ri; S.wxNext = pickWeather(ri); showBanner(REALMS[ri].name, REALMS[ri].moon ? 'Low gravity' : borderName(S.segs[i - 1].r, ri)); bump('biomes'); }
-      if (i > 0 && S.dist < sg.start + BZ) { S.from = S.segs[i - 1].r; S.to = ri; S.tr = clamp((S.dist - (sg.start - BZ)) / (2 * BZ), 0, 1); }
-      else if (S.dist > sg.end - BZ) { S.from = ri; S.to = S.segs[i + 1].r; S.tr = clamp((S.dist - (sg.end - BZ)) / (2 * BZ), 0, 1); }
+      if (ri !== S.curR) { S.curR = ri; S.wxNext = pickWeather(ri); showBanner(REALMS[ri].name, REALMS[ri].moon ? 'Low gravity' : ''); bump('biomes'); }
+      if (i > 0 && S.dist < sg.start + BZ) { S.from = S.segs[i - 1].r; S.to = ri; S.tr = ss(clamp((S.dist - (sg.start - BZ)) / (2 * BZ), 0, 1)); }
+      else if (S.dist > sg.end - BZ) { S.from = ri; S.to = S.segs[i + 1].r; S.tr = ss(clamp((S.dist - (sg.end - BZ)) / (2 * BZ), 0, 1)); }
       else { S.from = S.to = ri; S.tr = 1; }
     }
 
@@ -1120,10 +1155,10 @@
 
     const bot = S.py, h = S.slide > 0 ? CFG.slideH : CFG.standH, top = bot + h;
     for (const o of S.obs) {
-      const d = OB[o.type];
+      const d = OB[o.type]; if (o.type === 'cross' || o.type === 'drop') kin(o);
       if (!o.passed && o.z + d.dep < S.dist - CFG.halfZ) { o.passed = true; bump('passed'); bump('pass_' + o.type); }
       if (o.z > S.dist + CFG.halfZ || o.z + d.dep < Math.min(S.dist, S.prev) - CFG.halfZ) continue;
-      if (Math.abs(o.x - S.px) > d.w / 2 + CFG.halfX * 0.55) continue;
+      if (Math.abs(o.x - S.px) > (o.w || d.w) / 2 + CFG.halfX * 0.55) continue;
       if (o.type === 'slider') o.x = o.cx + o.amp * Math.sin(S.t * o.sp + o.ph);
       if (o.type === 'ramp' || o.type === 'boost') {
         if (!o.used && Math.abs(o.x - S.px) < 0.5 && !(S.veh && S.veh.type === 'wings')) {
@@ -1135,7 +1170,8 @@
       }
       if (o.type === 'gate' && !gateOn(o)) continue;
       if (o.type === 'pit' && (S.veh || S.pw.dash > 0)) continue;
-      if (bot < d.y1 - 0.02 && top > d.y0 + 0.02) {
+      const oy0 = o.type === 'drop' ? o.fy : d.y0, oy1 = o.type === 'drop' ? o.fy + d.y1 : d.y1;
+      if (bot < oy1 - 0.02 && top > oy0 + 0.02) {
         if (S.grace > 0 || (S.veh && S.veh.type === 'wings')) continue;
         if (S.pw.dash > 0) { o.z = -1e6; o.passed = true; S.shake = 0.3; sfx.crash(); bump('smash'); continue; }
         if (S.veh && S.veh.type === 'car') { o.z = -1e6; o.passed = true; S.shake = 0.3; sfx.crash(); bump('smash'); continue; }
@@ -1176,7 +1212,7 @@
     $('glc').classList.toggle('hidden', !(save.gliders > 0 && !S.veh)); if (save.gliders > 0) $('glv').textContent = save.gliders;
     $('vehc').classList.toggle('hidden', !S.veh); if (S.veh) { $('vehU').setAttribute('href', '#i-' + (S.veh.type === 'car' ? 'car' : S.veh.type)); $('vfill').style.width = (S.veh.t / S.veh.max * 100).toFixed(0) + '%'; $('vehc').classList.toggle('low', S.veh.t < 3); }
     const kmh = Math.round(S.vel * 4), sp = $('spv');
-    if (sp.textContent !== String(kmh)) { sp.textContent = kmh; const f = clamp((S.vel / (S.mul || 1) - 8) / 26, 0, 1), bar = $('spbar'); bar.style.width = (f * 100).toFixed(0) + '%'; bar.style.background = f < 0.5 ? '#7ee081' : f < 0.8 ? '#ffd84d' : '#ff7a3d'; }
+    if (sp.textContent !== String(kmh)) { sp.textContent = kmh; const f = clamp((S.vel / (S.mul || 1) - 8) / 13, 0, 1), bar = $('spbar'); bar.style.width = (f * 100).toFixed(0) + '%'; bar.style.background = f < 0.5 ? '#7ee081' : f < 0.8 ? '#ffd84d' : '#ff7a3d'; }
   }
 
   /* ---------------- rendering ---------------- */
@@ -1693,7 +1729,7 @@
   function quadY(xa, xb, y, za, zb, fill) { poly([...g3(xa, y, za), ...g3(xb, y, za), ...g3(xb, y, zb), ...g3(xa, y, zb)], fill); }
   function drawSpecial(o, C) {
     const t = OB[o.type], zn = o.z, zf = o.z + t.dep, dn = dOf(zn); if (dOf(zf) < 1 || dn > CFG.playerD + CFG.viewFar) return;
-    ctx.globalAlpha = fogA(dn); const x0 = o.x - t.w / 2, x1 = o.x + t.w / 2;
+    ctx.globalAlpha = fogA(dn); const ow = o.w || t.w, x0 = o.x - ow / 2, x1 = o.x + ow / 2;
     const rid = REALMS[realmAt(o.z)].id;
     if (o.type === 'pit' && rid === 'cosmic') {                                       // black hole
       const zc = zn + 1.2, rx = 0.62, rz = 1.25, ring = (k, a, f) => { const pts = []; for (let i = 0; i < 22; i++) { const q = i / 22 * 6.2832; pts.push(...g3(o.x + Math.cos(q) * rx * k, 0, zc + Math.sin(q) * rz * k)); } return pts; };
@@ -1712,6 +1748,10 @@
         const b = [130, 100, 255]; box(x0, x1, 0.5, 1.45, zn, zf, b); box(x0 + 0.15, x1 - 0.15, 1.45, 1.9, zn, zf, [122, 230, 255]); box(x0 + 0.22, x0 + 0.38, 0.1, 0.5, zn, zf, [255, 160, 70]); box(x1 - 0.38, x1 - 0.22, 0.1, 0.5, zn, zf, [255, 160, 70]);
         poly([...fp(x0 + 0.05, 0.9), ...fp(x1 - 0.05, 0.9), ...fp(x1 - 0.05, 0.98), ...fp(x0 + 0.05, 0.98)], 'rgba(255,255,255,.6)'); const gg = fp(cxo, 0.12), dd = Math.max(dn, 0.8), s3 = K / dd; const gr = ctx.createRadialGradient(gg[0], gg[1], 1, gg[0], gg[1], s3 * 0.5); gr.addColorStop(0, 'rgba(255,170,80,.7)'); gr.addColorStop(1, 'rgba(255,170,80,0)'); ctx.fillStyle = gr; ctx.fillRect(gg[0] - s3 * 0.5, gg[1] - s3 * 0.5, s3, s3);
       }
+    } else if (o.type === 'cross') {
+      if (Math.abs(o.x) < 16) { quadY(-1.5, 1.5, 0.01, zn - 0.2, zf + 0.2, 'rgba(255,200,60,.35)'); box(x0, x1, 0.1, 0.95, zn, zf, C.bar); box(x0, x1, 0.1, 0.3, zn, zf, C.wall); }
+    } else if (o.type === 'drop') {
+      const r = 0.25 + 0.6 * (o.fp || 0); quadY(o.x - r, o.x + r, 0.01, zn + 0.4 - r, zn + 0.4 + r, 'rgba(0,0,0,.45)'); box(o.x - 0.4, o.x + 0.4, o.fy, o.fy + 1.0, zn, zf, C.wall);
     } else if (o.type === 'pit') {
       quadY(x0 - 0.07, x1 + 0.07, 0, zn - 0.15, zf + 0.15, css(C.bar, 0.8)); quadY(x0, x1, 0, zn, zf, '#090b12'); quadY(x0 + 0.05, x1 - 0.05, 0, zf - 0.7, zf, 'rgba(60,70,100,.55)');
       for (let k = 0; k < 4; k++) quadY(x0 + k * (x1 - x0) / 4, x0 + (k + 0.5) * (x1 - x0) / 4, 0, zn - 0.15, zn, 'rgba(20,24,38,.7)');
@@ -2621,7 +2661,7 @@
       poly([p.x, p.y - p.s, p.x + p.s, p.y, p.x, p.y + p.s, p.x - p.s, p.y], `rgba(${col},${(a * 0.8).toFixed(2)})`);
     }
     if (fx.length > 90) fx.splice(0, fx.length - 90);
-    const sv = clamp((S.vel - 16) / (12 + 8 * ((S.mul || 1) - 1)), 0, 1);                                      // speed lines
+    const sv = clamp((S.vel - 12) / (9 + 8 * ((S.mul || 1) - 1)), 0, 1);                                      // speed lines
     if (sv > 0 && S.mode === 'play') {
       const ox0 = cx, oy0 = horizon + H * 0.12, R = Math.hypot(W, H);
       ctx.lineWidth = 1.6;
@@ -2659,10 +2699,10 @@
     const n = 26, rx = W * 0.46, ry = hz * 0.7, pts = [];
     for (let k = 0; k < n; k++) { const a = k / n * 6.2832, j = 0.82 + 0.3 * hf(k * 3.7 + 1); pts.push([cx0 + Math.cos(a) * rx * j, hz * 0.8 + Math.sin(a) * ry * j * 0.95]); }
     ctx.beginPath(); ctx.rect(-20, -20, W + 40, hz + 24); ctx.moveTo(pts[0][0], pts[0][1]); for (let k = n - 1; k >= 0; k--) ctx.lineTo(pts[k][0], pts[k][1]); ctx.closePath();
-    const rg = ctx.createLinearGradient(0, 0, 0, hz); rg.addColorStop(0, 'rgb(5,8,14)'); rg.addColorStop(1, 'rgb(22,36,48)'); ctx.fillStyle = rg; ctx.fill('evenodd');
+    const mine = (S.tr > 0.5 ? REALMS[S.to] : REALMS[S.from]).mine, rg = ctx.createLinearGradient(0, 0, 0, hz); rg.addColorStop(0, mine ? 'rgb(12,7,4)' : 'rgb(5,8,14)'); rg.addColorStop(1, mine ? 'rgb(52,34,20)' : 'rgb(22,36,48)'); ctx.fillStyle = rg; ctx.fill('evenodd');
     ctx.fillStyle = css(C.line, 1, 0.1); ctx.beginPath(); for (let k = 0; k < n; k++) { const q = pts[k]; k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); } ctx.closePath(); ctx.lineWidth = 2; ctx.strokeStyle = css(C.line, 1, 0.35); ctx.stroke();
     // three rows of stalactites; the nearer, the bigger, the darker and the faster they slide past
-    const layers = [{ stp: 24, len: 20, sh: 1.2, col: [28, 46, 60] }, { stp: 40, len: 42, sh: 3, col: [16, 28, 40] }, { stp: 66, len: 78, sh: 6.5, col: [7, 12, 20] }];
+    const layers = mine ? [{ stp: 24, len: 20, sh: 1.2, col: [66, 44, 28] }, { stp: 40, len: 42, sh: 3, col: [40, 26, 16] }, { stp: 66, len: 78, sh: 6.5, col: [20, 12, 8] }] : [{ stp: 24, len: 20, sh: 1.2, col: [28, 46, 60] }, { stp: 40, len: 42, sh: 3, col: [16, 28, 40] }, { stp: 66, len: 78, sh: 6.5, col: [7, 12, 20] }];
     layers.forEach((L, li) => {
       const sh0 = Xp * L.sh + 900 * (li + 1), stp = L.stp * (0.8 + 0.2 * sc);
       for (let m = Math.floor((sh0 - stp) / stp); m * stp - sh0 < W + stp; m++) {
@@ -2674,11 +2714,14 @@
     // stalagmite stumps on the far floor
     for (let m = -2; m < 14; m++) { const x = cx0 + (m - 6) * W * 0.09 + (hf(m * 4.1) - 0.5) * 30, h = (6 + 24 * hf(m * 6.3)) * sc, w2 = (4 + 6 * hf(m * 2.2)) * sc; poly([x - w2, hz + 1, x, hz - h, x + w2, hz + 1], 'rgb(12,24,34)'); }
   }
-  function borderPal(bd, C) {
-    const st = BSTYLE[bd.style], w = Math.sin(Math.PI * clamp(bd.t, 0, 1)) * 0.82, o = {};
-    for (const k of ['g1', 'g2', 's1', 's2', 'l1', 'l2']) { const g = st.ground; o[k] = [lerp(C[k][0], g[0], w), lerp(C[k][1], g[1], w), lerp(C[k][2], g[2], w)]; }
+  /* ground colours at world distance z: the biome colours blend A -> B over the transition; C (graded for time of day) is kept as the base */
+  function groundPal(z, C) {
+    const bd = bordInfo(z), o = {}, A0 = REALMS[S.from].rgb, B0 = REALMS[S.to].rgb; let A, B, t = 0;
+    if (bd) { A = REALMS[bd.a].rgb; B = REALMS[bd.b].rgb; t = ss(bd.t); } else A = B = REALMS[realmAt(z)].rgb;
+    for (const k of ['g1', 'g2', 's1', 's2', 'l1', 'l2']) o[k] = [0, 1, 2].map(i => C[k][i] + lerp(A[k][i], B[k][i], t) - lerp(A0[k][i], B0[k][i], S.tr));
     return o;
   }
+  const borderPal = (bd, C) => groundPal(bd.e, C);
   function drawBGate(b) {
     const z = b.e, d = dOf(z); if (d < 1.4 || d > CFG.playerD + CFG.viewFar) return;
     const st = BSTYLE[b.style], A = REALMS[b.a].rgb, B = REALMS[b.b].rgb, gl = st.glow; ctx.globalAlpha = fogA(d);
@@ -2713,7 +2756,7 @@
 
     let use3d = false;
     if (window.R3D && !S.no3d && !/[?&]2d\b/.test(location.search)) {
-      if (!r3dInit) { r3dInit = true; R3D.init({ S, CFG, OB, SPECIAL, REALMS, BSTYLE, TR, sm, realmAt, bordInfo, borderPal, borderKind, gateOn, gateLock, eqItem, POW, TOKN, RIDE_COL, RIDE_STYLE, SLEDS, gearTier }); }
+      if (!r3dInit) { r3dInit = true; R3D.init({ S, CFG, OB, SPECIAL, REALMS, BSTYLE, TR, sm, realmAt, bordInfo, borderPal, groundPal, BZ, borderKind, gateOn, gateLock, eqItem, POW, TOKN, RIDE_COL, RIDE_STYLE, SLEDS, gearTier }); }
       if (R3D.ok) { try { use3d = R3D.draw({ C, RM, nn, ww, P, camH, K, horizon, W, H, dpr }); if (use3d) ctx.drawImage(R3D.canvas, 0, 0, W, H); } catch (e) { S.no3d = true; use3d = false; window.__r3dErr = String(e && e.stack || e); console.warn('3D renderer off:', e); } }
     }
     if (!use3d) {
@@ -2728,7 +2771,7 @@
     }
     const j0 = strips.length ? strips[0].zw / SL : 0, neon = RM.id === 'neon';
     for (let i = strips.length - 1; i >= 0; i--) {
-      const s = strips[i], bd = bordInfo(s.zw + 1.5), Cb = bd ? borderPal(bd, C) : C, road = s.idx ? Cb.g1 : Cb.g2, side = s.idx ? Cb.s1 : Cb.s2;
+      const s = strips[i], bd = bordInfo(s.zw + 1.5), Cb = groundPal(s.zw + 1.5, C), road = s.idx ? Cb.g1 : Cb.g2, side = s.idx ? Cb.s1 : Cb.s2;
       const q = (xa, xb, fill) => poly([PX(xa, s.d1, s.o1), PY(0, s.d1, s.e1), PX(xb, s.d1, s.o1), PY(0, s.d1, s.e1), PX(xb, s.d2, s.o2), PY(0, s.d2, s.e2), PX(xa, s.d2, s.o2), PY(0, s.d2, s.e2)], fill);
       const sideL = s.idx ? Cb.l1 : Cb.l2, RD = RM.road, E = RM.edge, gi = Math.floor(s.zw / SL), hs = k => hf(gi * 1.37 + k * 17.3 + 0.5);
       const qz = (xa, xb, t0, t1, fill) => {
@@ -2741,7 +2784,6 @@
       };
       q(-60, -1.5, css(sideL)); q(1.5, 60, css(side)); q(-1.5, 1.5, css(road));
       q(-1.5, -1.25, 'rgba(0,0,0,.07)'); q(1.25, 1.5, 'rgba(0,0,0,.07)');
-      if (bd && Math.abs(s.zw + 1.5 - bd.e) < 2.4) { const gl = BSTYLE[bd.style].glow; q(-60, 60, css(gl, 1, 0.16)); q(-1.5, 1.5, css(gl, 1.1, 0.5 + 0.25 * Math.sin(S.t * 4))); }
       /* edges of the road */
       if (E === 'snow') { for (const sg of [-1, 1]) { q(sg < 0 ? -2.05 : 1.5, sg < 0 ? -1.5 : 2.05, 'rgba(255,255,255,.95)'); q(sg < 0 ? -1.78 : 1.56, sg < 0 ? -1.56 : 1.78, 'rgba(206,226,244,.9)'); } }
       else if (E === 'rock') { for (const sg of [-1, 1]) { q(sg < 0 ? -2.0 : 1.5, sg < 0 ? -1.5 : 2.0, css(C.s1, 0.65)); q(sg < 0 ? -1.56 : 1.5, sg < 0 ? -1.5 : 1.56, css(C.line, 1, 0.5 + 0.2 * Math.sin(S.t * 2 + gi))); } }
@@ -2822,17 +2864,17 @@
     const list = [], SPD = 3.4;
     for (let i = Math.floor((P - 2) / SPD); i * SPD < P + CFG.viewFar; i++) {
       const zw = i * SPD; if (dOf(zw) < 1.4) continue;
-      const ri = realmAt(zw), RR = REALMS[ri];
+      const ri = realmAt(zw + (hf(i * 0.77) - 0.5) * 2 * BZ), RR = REALMS[ri];
       for (let sd = 0; sd < 2; sd++) {
         if (hf(i * 2 + sd + 0.5) > 0.8) continue;
         let tot = 0;
-        const bz = bordInfo(zw), DL = bz ? BSTYLE[bz.style].decor : (RR.waterL && !sd) ? RR.decorL : RR.decor; tot = 0; for (const e of DL) tot += e[1]; let r = hf(i * 7.3 + sd * 3.1) * tot, pk = DL[0]; for (const e of DL) { r -= e[1]; if (r <= 0) { pk = e; break; } }
+        const DL = (RR.waterL && !sd) ? RR.decorL : RR.decor; tot = 0; for (const e of DL) tot += e[1]; let r = hf(i * 7.3 + sd * 3.1) * tot, pk = DL[0]; for (const e of DL) { r -= e[1]; if (r <= 0) { pk = e; break; } }
         const z = zw + hf(i * 1.9 + sd * 5) * SPD * 0.8;
         list.push({ d: dOf(z), k: 'deco', z, x: (sd ? 1 : -1) * (pk[3] + hf(i * 3.7 + sd) * (pk[4] - pk[3])), kind: pk[0], size: pk[2] * (0.8 + hf(i * 5.1 + sd) * 0.6), ph: hf(i + sd * 9) * 6.28, ri, h: 3.8 });
       }
       if (hf(i * 4.4) < 0.5) { const sd = hf(i * 8.8) < 0.5 ? -1 : 1, z = zw + hf(i * 2.2) * SPD; list.push({ d: dOf(z), k: 'deco', z, x: sd * (2.2 + hf(i * 6.6) * 0.8), kind: RR.clutter, size: 0.3 + hf(i * 9.9) * 0.25, ph: 0, ri, h: 1 }); }
     }
-    if (S.kind === 'endless') for (let i = 0; i < S.segs.length - 1; i++) { const e = S.segs[i].end; if (e > P - 2 && e < P + CFG.viewFar) list.push({ d: dOf(e), k: 'bgate', z: e, h: 3.8, b: { a: S.segs[i].r, b: S.segs[i + 1].r, e, style: borderKind(S.segs[i].r, S.segs[i + 1].r) } }); }
+    if (false) for (let i = 0; i < S.segs.length - 1; i++) { const e = S.segs[i].end; if (e > P - 2 && e < P + CFG.viewFar) list.push({ d: dOf(e), k: 'bgate', z: e, h: 3.8, b: { a: S.segs[i].r, b: S.segs[i + 1].r, e, style: borderKind(S.segs[i].r, S.segs[i + 1].r) } }); }
     for (const o of S.obs) list.push({ d: dOf(o.z), k: 'obs', z: o.z, o, h: Math.max(0.5, OB[o.type].y1) });
     for (const c of S.gold) if (!c.got) list.push({ d: dOf(c.z), k: 'coin', z: c.z, c, h: c.y + 0.3 });
     for (const p of S.picks) if (!p.got) list.push({ d: dOf(p.z), k: 'pick', z: p.z, p, h: 1.6 });
@@ -2866,7 +2908,7 @@
     if (veil > 0.01) { ctx.fillStyle = css(C.skyBot, 1, veil); ctx.fillRect(-20, -20, W + 40, H + 40); }
     drawWeather(RM, C); drawFx(RM); drawBolt();
     { const lg = ctx.createLinearGradient(0, 0, 0, H * 0.5); lg.addColorStop(0, 'rgba(255,248,235,.12)'); lg.addColorStop(1, 'rgba(255,248,235,0)'); ctx.fillStyle = lg; ctx.fillRect(-20, -20, W + 40, H * 0.5 + 20);        // soft sky light
-      if (S.mode === 'play' && !RM.space) { const sp = clamp((S.vel / (S.mul || 1) - 14) / 20, 0, 1) * (S.boostT > 0 || S.pw.dash > 0 ? 1.5 : 1); if (sp > 0.02) {      // speed streaks
+      if (S.mode === 'play' && !RM.space) { const sp = clamp((S.vel / (S.mul || 1) - 11) / 10, 0, 1) * (S.boostT > 0 || S.pw.dash > 0 ? 1.5 : 1); if (sp > 0.02) {      // speed streaks
         ctx.lineCap = 'round'; for (let i = 0; i < 12; i++) { const a = hf(i * 3.3) * 6.283, ph = (S.t * (1.4 + hf(i) * 0.8) + hf(i * 7.7)) % 1, r0 = (0.25 + 0.75 * ph) * Math.hypot(W, H) * 0.55, r1 = r0 + (30 + 90 * ph) * sp, vx = cx, vy = horizon + (H - horizon) * 0.35;
           ctx.strokeStyle = `rgba(255,255,255,${(0.16 * sp * Math.sin(ph * Math.PI)).toFixed(3)})`; ctx.lineWidth = 1 + 2 * ph; ctx.beginPath(); ctx.moveTo(vx + Math.cos(a) * r0, vy + Math.sin(a) * r0 * 0.8); ctx.lineTo(vx + Math.cos(a) * r1, vy + Math.sin(a) * r1 * 0.8); ctx.stroke(); } } } }
     if (!vg || vgKey !== W + 'x' + H) { vgKey = W + 'x' + H; vg = ctx.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.35, W / 2, H * 0.55, Math.hypot(W, H) * 0.62); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(10,14,30,.3)'); }
